@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .accounts import router as accounts_router
-from .safety import compute_safety_scores
+from .safety import compute_safety, current_hour, is_night, snapshot_info
 from .upstream import RateLimiter, TTLCache, UpstreamError, request_json
 
 app = FastAPI(title="Safe Route API")
@@ -53,6 +53,9 @@ class LatLng(BaseModel):
 class RouteRequest(BaseModel):
     start: LatLng
     end: LatLng
+    # Heure locale de l'utilisateur (0-23) : la nuit, le score privilégie
+    # davantage l'éclairage et pénalise les parcs. Par défaut, heure de Paris.
+    hour: int | None = Field(default=None, ge=0, le=23)
 
 
 @app.exception_handler(UpstreamError)
@@ -63,7 +66,7 @@ def upstream_error_handler(_request: Request, exc: UpstreamError):
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "safety_data": snapshot_info()}
 
 
 def _nominatim(url, params):
@@ -261,18 +264,20 @@ def _find_alternative(start: LatLng, end: LatLng, primary):
     return None
 
 
-def _route_key(data: RouteRequest):
+def _route_key(data: RouteRequest, night: bool):
     return (
         round(data.start.lat, 5),
         round(data.start.lng, 5),
         round(data.end.lat, 5),
         round(data.end.lng, 5),
+        night,
     )
 
 
 @app.post("/route")
 def route(data: RouteRequest):
-    cache_key = _route_key(data)
+    night = is_night(data.hour if data.hour is not None else current_hour())
+    cache_key = _route_key(data, night)
     cached = _route_cache.get(cache_key)
     if cached is not None:
         return cached
@@ -292,14 +297,16 @@ def route(data: RouteRequest):
         if alternative:
             osrm_routes.append(alternative)
 
-    # Score de sécurité réel (éclairage public + proximité commissariat) pour
-    # chaque itinéraire, en une seule requête Overpass.
-    scores = compute_safety_scores([r["geometry"]["coordinates"] for r in osrm_routes])
-    safety_available = scores is not None
+    # Score de sûreté (éclairage, commissariats, parcs la nuit) de chaque
+    # itinéraire, avec les éléments qui l'expliquent pour la carte.
+    details = compute_safety([r["geometry"]["coordinates"] for r in osrm_routes], night)
+    safety_available = details is not None
 
     if safety_available:
         # Le mieux noté devient le trajet "recommandé".
-        ranked = sorted(zip(scores, osrm_routes), key=lambda item: item[0], reverse=True)
+        ranked = sorted(
+            zip(details, osrm_routes), key=lambda item: item[0]["score"], reverse=True
+        )
         best_duration = ranked[0][1]["duration"]
         types = ["safe"] + [
             "fast" if r["duration"] < best_duration else "alt" for _, r in ranked[1:]
@@ -315,14 +322,15 @@ def route(data: RouteRequest):
             "type": route_type,
             "duration": osrm_route["duration"],
             "distance": osrm_route["distance"],
-            "score": score,
+            "score": detail["score"] if detail else None,
+            "safety": detail,
             "geometry": osrm_route["geometry"],
             "steps": _extract_steps(osrm_route),
         }
-        for route_type, (score, osrm_route) in zip(types, ranked)
+        for route_type, (detail, osrm_route) in zip(types, ranked)
     ]
 
-    result = {"routes": routes, "safety_available": safety_available}
+    result = {"routes": routes, "safety_available": safety_available, "night": night}
     # On ne met en cache que les réponses complètes, pour retenter le score
     # de sécurité au prochain appel s'il manquait.
     if safety_available:

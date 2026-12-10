@@ -40,6 +40,8 @@ def reset_state(monkeypatch):
     for cache in (main._geocode_cache, main._reverse_cache, main._route_cache, safety._poi_cache):
         cache.clear()
     monkeypatch.setattr(main._nominatim_limiter, "wait", lambda: None)
+    # Sans le fichier de données de Lille : ces tests vérifient le recours à Overpass.
+    monkeypatch.setattr(safety, "load_snapshot", lambda: None)
 
 
 def fake_upstream(handlers):
