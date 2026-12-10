@@ -2029,17 +2029,20 @@ li + li > .recent-item {
     linear-gradient(135deg, rgba(11, 94, 168, 0.3), rgba(63, 165, 53, 0.15));
 }
 
+/* Logo + formulaire centrés verticalement et horizontalement ; le bas est
+   réservé au crédit de la photo, pour qu'il ne passe jamais sous le formulaire. */
 .auth-content {
   position: relative;
   z-index: 1;
-  flex: 1;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  justify-content: center;
+  gap: 22px;
   width: 100%;
-  max-width: 460px;
+  max-width: 440px;
   margin: 0 auto;
-  padding: calc(36px + var(--safe-top)) calc(20px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(20px + var(--safe-left));
+  padding: calc(32px + var(--safe-top)) calc(20px + var(--safe-right)) calc(84px + var(--safe-bottom)) calc(20px + var(--safe-left));
 }
 
 .auth-brand {
@@ -2085,10 +2088,15 @@ li + li > .recent-item {
 }
 
 .auth-credit {
-  align-self: center;
-  margin: auto 0 0;
+  position: absolute;
+  left: 50%;
+  bottom: calc(20px + var(--safe-bottom));
+  max-width: calc(100% - 40px);
+  margin: 0;
+  transform: translateX(-50%);
   text-align: center;
   align-items: center;
+  animation: photo-in 700ms ease-out both;
 }
 
 .auth-card {
