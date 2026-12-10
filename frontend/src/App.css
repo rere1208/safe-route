@@ -2622,3 +2622,75 @@ li + li > .recent-item {
   color: #fff;
   animation: check-pop 600ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
 }
+
+/* Compte : mot de passe oublié, suppression */
+.auth-forgot {
+  align-self: flex-end;
+  margin-top: -2px;
+  padding: 2px 4px;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.auth-recovery-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.auth-recovery-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.alert-success {
+  background: rgba(31, 157, 85, 0.12);
+  color: var(--safe);
+}
+
+.badge-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+.row-danger strong {
+  color: var(--danger);
+}
+
+.modal-text {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.place-work {
+  background: linear-gradient(135deg, #7c4dff, #3f6ae0);
+}
+
+/* Voiture : tuile sur toute la largeur, icône et texte côte à côte */
+.place-tile.wide {
+  grid-column: 1 / -1;
+}
+
+.place-tile.wide .place-main {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 14px;
+  row-gap: 2px;
+  align-items: center;
+}
+
+.place-tile.wide .place-badge {
+  grid-row: 1 / span 2;
+}
+
+.place-tile.wide .place-main strong {
+  margin-top: 0;
+}

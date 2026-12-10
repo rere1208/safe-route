@@ -3,13 +3,16 @@ import { timeAgo } from "../account";
 import { shortLabel } from "../history";
 import { AVATARS, THEMES, saveSettings } from "../settings";
 import PlaceSheet from "./PlaceSheet";
+import AccountSheet from "./AccountSheet";
 import {
   IconArrowRight,
   IconAuto,
   IconBack,
   IconCar,
   IconHome,
+  IconLock,
   IconLogout,
+  IconStar,
   IconMoon,
   IconSun,
   IconTrash,
@@ -27,8 +30,11 @@ export default function SettingsScreen({
   onSignOut,
   onSavePlace,
   onRemovePlace,
+  onChangePassword,
+  onDeleteAccount,
 }) {
-  const [editingHome, setEditingHome] = useState(false);
+  const [editing, setEditing] = useState(null); // "home" | "work" | null
+  const [accountSheet, setAccountSheet] = useState(null); // "password" | "delete" | null
   const places = session?.places ?? {};
   const isUser = session?.mode === "user";
 
@@ -74,19 +80,53 @@ export default function SettingsScreen({
                 {!isUser && <small>Retrouve ton domicile et ta voiture partout</small>}
               </span>
             </button>
+            {isUser && (
+              <button type="button" className="row row-button" onClick={() => setAccountSheet("password")}>
+                <span className="row-icon row-icon-muted">
+                  <IconLock size={20} />
+                </span>
+                <span className="row-text">
+                  <strong>Changer le mot de passe</strong>
+                </span>
+              </button>
+            )}
+            {isUser && (
+              <button
+                type="button"
+                className="row row-button row-danger"
+                onClick={() => setAccountSheet("delete")}
+              >
+                <span className="row-icon badge-danger">
+                  <IconTrash size={20} />
+                </span>
+                <span className="row-text">
+                  <strong>Supprimer mon compte</strong>
+                  <small>Efface toutes tes données du serveur</small>
+                </span>
+              </button>
+            )}
           </div>
         </section>
 
         <section>
           <h2 className="group-title">Mes lieux</h2>
           <div className="group-card">
-            <button type="button" className="row row-button" onClick={() => setEditingHome(true)}>
+            <button type="button" className="row row-button" onClick={() => setEditing("home")}>
               <span className="row-icon place-home">
                 <IconHome size={20} />
               </span>
               <span className="row-text">
                 <strong>Domicile</strong>
                 <small>{places.home ? shortLabel(places.home.label) : "Non renseigné, touche pour l'ajouter"}</small>
+              </span>
+            </button>
+            <button type="button" className="row row-button" onClick={() => setEditing("work")}>
+              <span className="row-icon place-work">
+                <IconStar size={20} />
+              </span>
+              <span className="row-text">
+                <strong>Travail / École</strong>
+                <small>{places.work ? shortLabel(places.work.label) : "Non renseigné, touche pour l'ajouter"}</small>
               </span>
             </button>
             <div className="row row-static">
@@ -191,13 +231,21 @@ export default function SettingsScreen({
           </div>
         </section>
       </div>
-      {editingHome && (
+      {editing && (
         <PlaceSheet
-          title="Mon domicile"
-          current={places.home ?? null}
-          onSave={(place) => onSavePlace("home", place)}
-          onRemove={() => onRemovePlace("home")}
-          onClose={() => setEditingHome(false)}
+          kind={editing}
+          current={places[editing] ?? null}
+          onSave={(place) => onSavePlace(editing, place)}
+          onRemove={() => onRemovePlace(editing)}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {accountSheet && (
+        <AccountSheet
+          mode={accountSheet}
+          onChangePassword={onChangePassword}
+          onDeleteAccount={onDeleteAccount}
+          onClose={() => setAccountSheet(null)}
         />
       )}
     </div>

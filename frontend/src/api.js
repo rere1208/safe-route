@@ -171,6 +171,29 @@ export function logout(token) {
   return request("/auth/logout", { method: "POST", token, timeoutMs: 5000 });
 }
 
+export function forgotPassword(email) {
+  return request("/auth/forgot", { method: "POST", body: { email } });
+}
+
+export function resetPassword({ email, code, newPassword }) {
+  return request("/auth/reset", {
+    method: "POST",
+    body: { email, code, new_password: newPassword },
+  });
+}
+
+export function changePassword(token, { currentPassword, newPassword }) {
+  return request("/me/password", {
+    method: "POST",
+    body: { current_password: currentPassword, new_password: newPassword },
+    token,
+  });
+}
+
+export function deleteAccount(token, password) {
+  return request("/me", { method: "DELETE", body: { password }, token });
+}
+
 export function fetchProfile(token) {
   return request("/me", { token });
 }

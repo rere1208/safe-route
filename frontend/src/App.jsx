@@ -26,7 +26,16 @@ function useOnlineStatus() {
 }
 
 function Screens() {
-  const { session, signIn, continueAsGuest, signOut, setPlace, removePlace } = useAccount();
+  const {
+    session,
+    signIn,
+    continueAsGuest,
+    signOut,
+    setPlace,
+    removePlace,
+    changePassword,
+    deleteAccount,
+  } = useAccount();
   const [trip, setTrip] = useState(null);
   const [activeTrip, setActiveTrip] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -60,6 +69,11 @@ function Screens() {
         }}
         onSavePlace={setPlace}
         onRemovePlace={removePlace}
+        onChangePassword={changePassword}
+        onDeleteAccount={async (password) => {
+          await deleteAccount(password);
+          setShowSettings(false);
+        }}
       />
     );
   }
