@@ -48,8 +48,11 @@ export default function ResultScreen({ trip, onBack, onStart }) {
                   <Polyline positions={positions} pathOptions={{ color: "#ffffff", weight: 11, opacity: 0.95 }} />
                 )}
                 <Polyline
+                  // Nouvelle clé à la sélection : le tracé se redessine (animation).
+                  key={selected ? "selected" : "other"}
                   positions={positions}
                   pathOptions={{
+                    className: selected ? "route-draw" : "",
                     color: routeStyle(r.type).color,
                     weight: selected ? 7 : 5,
                     opacity: selected ? 1 : 0.45,

@@ -1,9 +1,37 @@
+import { useState } from "react";
+import { timeAgo } from "../account";
+import { shortLabel } from "../history";
 import { AVATARS, THEMES, saveSettings } from "../settings";
-import { IconAuto, IconBack, IconMoon, IconSun, IconVolume } from "./Icons";
+import PlaceSheet from "./PlaceSheet";
+import {
+  IconArrowRight,
+  IconAuto,
+  IconBack,
+  IconCar,
+  IconHome,
+  IconLogout,
+  IconMoon,
+  IconSun,
+  IconTrash,
+  IconUser,
+  IconVolume,
+} from "./Icons";
 
 const THEME_ICONS = { auto: IconAuto, light: IconSun, dark: IconMoon };
 
-export default function SettingsScreen({ settings, onChange, onBack }) {
+export default function SettingsScreen({
+  settings,
+  onChange,
+  onBack,
+  session,
+  onSignOut,
+  onSavePlace,
+  onRemovePlace,
+}) {
+  const [editingHome, setEditingHome] = useState(false);
+  const places = session?.places ?? {};
+  const isUser = session?.mode === "user";
+
   function update(patch) {
     const next = { ...settings, ...patch };
     saveSettings(next);
@@ -21,6 +49,72 @@ export default function SettingsScreen({ settings, onChange, onBack }) {
       </header>
 
       <div className="settings-body">
+        <section>
+          <h2 className="group-title">Compte</h2>
+          <div className="group-card">
+            <div className="row row-static">
+              <span className="row-icon avatar-initial">
+                {isUser ? session.user.name.charAt(0).toUpperCase() : <IconUser size={20} />}
+              </span>
+              <span className="row-text">
+                <strong>{isUser ? session.user.name : "Sans compte"}</strong>
+                <small>
+                  {isUser
+                    ? session.user.email
+                    : "Tes lieux restent sur cet appareil uniquement"}
+                </small>
+              </span>
+            </div>
+            <button type="button" className="row row-button" onClick={onSignOut}>
+              <span className="row-icon row-icon-muted">
+                {isUser ? <IconLogout size={20} /> : <IconArrowRight size={20} />}
+              </span>
+              <span className="row-text">
+                <strong>{isUser ? "Se déconnecter" : "Se connecter ou créer un compte"}</strong>
+                {!isUser && <small>Retrouve ton domicile et ta voiture partout</small>}
+              </span>
+            </button>
+          </div>
+        </section>
+
+        <section>
+          <h2 className="group-title">Mes lieux</h2>
+          <div className="group-card">
+            <button type="button" className="row row-button" onClick={() => setEditingHome(true)}>
+              <span className="row-icon place-home">
+                <IconHome size={20} />
+              </span>
+              <span className="row-text">
+                <strong>Domicile</strong>
+                <small>{places.home ? shortLabel(places.home.label) : "Non renseigné, touche pour l'ajouter"}</small>
+              </span>
+            </button>
+            <div className="row row-static">
+              <span className="row-icon place-car">
+                <IconCar size={20} />
+              </span>
+              <span className="row-text">
+                <strong>Ma voiture</strong>
+                <small>
+                  {places.car
+                    ? `Garée ${timeAgo(places.car.saved_at)} · ${shortLabel(places.car.label)}`
+                    : "Utilise « Je me gare ici » sur l'accueil"}
+                </small>
+              </span>
+              {places.car && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => onRemovePlace("car")}
+                  aria-label="Oublier la position de la voiture"
+                >
+                  <IconTrash size={18} />
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
         <section>
           <h2 className="group-title">Navigation</h2>
           <div className="group-card">
@@ -92,10 +186,20 @@ export default function SettingsScreen({ settings, onChange, onBack }) {
             <strong>SafeRoute</strong> — projet Open Innovation EPSI, groupe 5.
             <br />
             Itinéraires piétons classés selon l&apos;éclairage public et la proximité des
-            commissariats. Cartes et données © contributeurs OpenStreetMap.
+            commissariats. Cartes et données © contributeurs OpenStreetMap. Photos de
+            l&apos;accueil : Wikimedia Commons (auteurs et licences indiqués sous chaque photo).
           </div>
         </section>
       </div>
+      {editingHome && (
+        <PlaceSheet
+          title="Mon domicile"
+          current={places.home ?? null}
+          onSave={(place) => onSavePlace("home", place)}
+          onRemove={() => onRemovePlace("home")}
+          onClose={() => setEditingHome(false)}
+        />
+      )}
     </div>
   );
 }

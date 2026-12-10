@@ -34,7 +34,13 @@ export function isAbortError(err) {
 async function readDetail(res) {
   try {
     const body = await res.json();
-    return typeof body?.detail === "string" ? body.detail : null;
+    if (typeof body?.detail === "string") return body.detail;
+    // Erreur de validation FastAPI : on ne garde que nos messages en français
+    // (« Value error, … »), pas les messages techniques de pydantic.
+    const first = Array.isArray(body?.detail) ? body.detail[0]?.msg : null;
+    return typeof first === "string" && first.startsWith("Value error, ")
+      ? first.slice("Value error, ".length)
+      : null;
   } catch {
     return null;
   }
@@ -45,7 +51,18 @@ async function readDetail(res) {
  * `signal` permet à l'appelant d'annuler (ex: autocomplétion dépassée) :
  * l'erreur levée est alors une AbortError, à ignorer (voir isAbortError).
  */
-async function request(path, { method = "GET", body, signal, timeoutMs = DEFAULT_TIMEOUT_MS, notFound } = {}) {
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+async function request(
+  path,
+  { method = "GET", body, signal, timeoutMs = DEFAULT_TIMEOUT_MS, notFound, token } = {}
+) {
   if (!API_BASE) {
     throw new Error("Serveur non configuré (VITE_API_URL manquant).");
   }
@@ -63,7 +80,10 @@ async function request(path, { method = "GET", body, signal, timeoutMs = DEFAULT
   try {
     res = await fetch(`${API_BASE}${path}`, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
+      headers: {
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
@@ -85,17 +105,20 @@ async function request(path, { method = "GET", body, signal, timeoutMs = DEFAULT
   }
 
   if (res.ok) {
-    return res.json();
+    return res.status === 204 ? null : res.json();
   }
 
   const detail = await readDetail(res);
   if (res.status === 404) {
-    throw new Error(notFound ?? detail ?? "Introuvable.");
+    throw new ApiError(notFound ?? detail ?? "Introuvable.", 404);
   }
   if (res.status === 422) {
-    throw new Error("Requête invalide : vérifie les informations saisies.");
+    throw new ApiError(detail ?? "Requête invalide : vérifie les informations saisies.", 422);
   }
-  throw new Error(detail ?? `Erreur du serveur (${res.status}). Réessaie dans un instant.`);
+  throw new ApiError(
+    detail ?? `Erreur du serveur (${res.status}). Réessaie dans un instant.`,
+    res.status
+  );
 }
 
 export function geocodeAddress(query, { signal } = {}) {
@@ -118,4 +141,30 @@ export function fetchRoutes(start, end, { signal } = {}) {
     signal,
     timeoutMs: ROUTE_TIMEOUT_MS,
   });
+}
+
+// --- Compte ----------------------------------------------------------------
+
+export function register({ name, email, password }) {
+  return request("/auth/register", { method: "POST", body: { name, email, password } });
+}
+
+export function login({ email, password }) {
+  return request("/auth/login", { method: "POST", body: { email, password } });
+}
+
+export function logout(token) {
+  return request("/auth/logout", { method: "POST", token, timeoutMs: 5000 });
+}
+
+export function fetchProfile(token) {
+  return request("/me", { token });
+}
+
+export function savePlaceRemote(token, kind, { label, lat, lng }) {
+  return request(`/me/places/${kind}`, { method: "PUT", body: { label, lat, lng }, token });
+}
+
+export function deletePlaceRemote(token, kind) {
+  return request(`/me/places/${kind}`, { method: "DELETE", token });
 }

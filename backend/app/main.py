@@ -6,10 +6,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from .accounts import router as accounts_router
 from .safety import compute_safety_scores
 from .upstream import RateLimiter, TTLCache, UpstreamError, request_json
 
 app = FastAPI(title="Safe Route API")
+app.include_router(accounts_router)
 
 # Autoriser le frontend web (Vite, port variable), l'app native Capacitor
 # (qui sert son contenu depuis https://localhost sur Android/iOS), et l'accès

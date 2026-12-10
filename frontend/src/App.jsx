@@ -3,8 +3,10 @@ import HomeScreen from "./components/HomeScreen";
 import ResultScreen from "./components/ResultScreen";
 import NavigationScreen from "./components/NavigationScreen";
 import SettingsScreen from "./components/SettingsScreen";
+import AuthScreen from "./components/AuthScreen";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { applyTheme, loadSettings } from "./settings";
+import { useAccount } from "./account";
 import { IconWifiOff } from "./components/Icons";
 import "./App.css";
 
@@ -23,6 +25,7 @@ function useOnlineStatus() {
 }
 
 function Screens() {
+  const { session, signIn, continueAsGuest, signOut, setPlace, removePlace } = useAccount();
   const [trip, setTrip] = useState(null);
   const [activeTrip, setActiveTrip] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -39,12 +42,23 @@ function Screens() {
     setTrip(result);
   }
 
+  if (!session) {
+    return <AuthScreen onSignedIn={signIn} onGuest={continueAsGuest} />;
+  }
+
   if (showSettings) {
     return (
       <SettingsScreen
         settings={settings}
         onChange={setSettings}
         onBack={() => setShowSettings(false)}
+        session={session}
+        onSignOut={() => {
+          setShowSettings(false);
+          signOut();
+        }}
+        onSavePlace={setPlace}
+        onRemovePlace={removePlace}
       />
     );
   }
@@ -54,6 +68,10 @@ function Screens() {
       <HomeScreen
         initialFrom={lastQuery.from}
         initialTo={lastQuery.to}
+        userName={session.mode === "user" ? session.user.name : null}
+        places={session.places ?? {}}
+        onSavePlace={setPlace}
+        onRemovePlace={removePlace}
         onComputed={handleComputed}
         onOpenSettings={() => setShowSettings(true)}
       />
