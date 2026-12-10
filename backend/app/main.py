@@ -184,7 +184,13 @@ def _build_instruction(step):
         if name:
             text += f" sur {name}"
 
-    return {"text": text, "distance": step.get("distance", 0)}
+    # type/modifier : permettent à l'appli d'afficher la bonne flèche.
+    return {
+        "text": text,
+        "distance": step.get("distance", 0),
+        "type": mtype,
+        "modifier": modifier,
+    }
 
 
 def _extract_steps(osrm_route):

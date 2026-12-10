@@ -144,7 +144,9 @@ def test_route_ranks_best_lit_route_as_safe(monkeypatch):
     assert [r["type"] for r in data["routes"]] == ["safe", "fast"]
     assert data["routes"][0]["geometry"]["coordinates"] == LINE_A
     assert data["routes"][0]["score"] > data["routes"][1]["score"]
-    assert data["routes"][0]["steps"][1]["text"] == "Tournez à gauche sur Rue B"
+    turn = data["routes"][0]["steps"][1]
+    assert turn["text"] == "Tournez à gauche sur Rue B"
+    assert (turn["type"], turn["modifier"]) == ("turn", "left")
 
 
 def test_route_without_safety_data_does_not_invent_a_score(monkeypatch):

@@ -1,109 +1,139 @@
-import { useMemo, useState } from "react";
-import { MapContainer, TileLayer, Marker, Polyline, Popup } from "react-leaflet";
-import "../leafletIcons";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { MapContainer, Marker, Polyline, TileLayer, useMap } from "react-leaflet";
+import L from "leaflet";
 import { TILE_ATTRIBUTION, TILE_MAX_ZOOM, TILE_URL } from "../mapTiles";
+import { endIcon, startIcon } from "../mapMarkers";
+import { routeStyle, toLatLngs } from "../routeStyles";
+import { formatArrival, formatDistance, formatMinutes } from "../format";
+import { shortLabel } from "../history";
+import ScoreRing from "./ScoreRing";
+import { IconAlert, IconArrowRight, IconBack, IconNavigate, IconRuler } from "./Icons";
 
-const ROUTE_STYLE = {
-  safe: { color: "#2e7d32", label: "Trajet recommandé" },
-  fast: { color: "#e53935", label: "Trajet rapide" },
-  alt: { color: "#f5a623", label: "Trajet alternatif" },
-};
-
-function formatDuration(seconds) {
-  return `${Math.round(seconds / 60)} min`;
-}
-
-function formatDistance(meters) {
-  return `${(meters / 1000).toFixed(1)} km`;
+/** Cadre la carte pour montrer tous les trajets en entier. */
+function FitRoutes({ routes }) {
+  const map = useMap();
+  useEffect(() => {
+    const bounds = L.latLngBounds(routes.flatMap(toLatLngs));
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { paddingTopLeft: [40, 80], paddingBottomRight: [40, 50] });
+    }
+  }, [map, routes]);
+  return null;
 }
 
 export default function ResultScreen({ trip, onBack, onStart }) {
   const { start, end, routes, safetyAvailable = true } = trip;
-  const center = useMemo(() => [start.lat, start.lng], [start]);
   const [selectedType, setSelectedType] = useState(routes[0]?.type);
-
   const selectedRoute = routes.find((r) => r.type === selectedType) ?? routes[0];
+  const center = useMemo(() => [start.lat, start.lng], [start]);
+
+  // Le trajet sélectionné est dessiné en dernier, donc au-dessus des autres.
+  const drawOrder = [...routes].sort(
+    (a, b) => (a.type === selectedType) - (b.type === selectedType)
+  );
 
   return (
-    <div className="result-screen">
-      <div className="result-header">
-        <button className="back-button" onClick={onBack} aria-label="Retour">
-          ←
+    <div className="screen">
+      <div className="map-wrap">
+        <MapContainer center={center} zoom={15} className="map" zoomControl={false}>
+          <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} maxZoom={TILE_MAX_ZOOM} />
+          <FitRoutes routes={routes} />
+
+          {drawOrder.map((r) => {
+            const selected = r.type === selectedType;
+            const positions = toLatLngs(r);
+            return (
+              <Fragment key={r.type}>
+                {selected && (
+                  <Polyline positions={positions} pathOptions={{ color: "#ffffff", weight: 11, opacity: 0.95 }} />
+                )}
+                <Polyline
+                  positions={positions}
+                  pathOptions={{
+                    color: routeStyle(r.type).color,
+                    weight: selected ? 7 : 5,
+                    opacity: selected ? 1 : 0.45,
+                    dashArray: selected ? null : "2 10",
+                    lineCap: "round",
+                  }}
+                  eventHandlers={{ click: () => setSelectedType(r.type) }}
+                />
+              </Fragment>
+            );
+          })}
+
+          <Marker position={[start.lat, start.lng]} icon={startIcon} title="Départ" />
+          <Marker position={[end.lat, end.lng]} icon={endIcon} title="Arrivée" />
+        </MapContainer>
+
+        <button type="button" className="icon-btn floating back-floating" onClick={onBack} aria-label="Retour">
+          <IconBack />
         </button>
-        <span>SAFE ROUTE</span>
       </div>
 
-      <MapContainer center={center} zoom={14} className="result-map">
-        <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} maxZoom={TILE_MAX_ZOOM} />
+      <section className="sheet" aria-label="Trajets proposés">
+        <div className="sheet-handle" />
+        <div className="sheet-head">
+          <h2>Choisis ton trajet</h2>
+          <p className="trip-summary">
+            <span>{shortLabel(start.label)}</span>
+            <IconArrowRight size={14} />
+            <span>{shortLabel(end.label)}</span>
+          </p>
+        </div>
 
-        <Marker position={[start.lat, start.lng]}>
-          <Popup>Départ</Popup>
-        </Marker>
-        <Marker position={[end.lat, end.lng]}>
-          <Popup>Arrivée</Popup>
-        </Marker>
-
-        {routes.map((r) => (
-          <Polyline
-            key={r.type}
-            positions={r.geometry.coordinates.map(([lng, lat]) => [lat, lng])}
-            pathOptions={{
-              color: ROUTE_STYLE[r.type]?.color ?? "#999",
-              weight: r.type === selectedType ? 7 : 4,
-              opacity: r.type === selectedType ? 1 : 0.5,
-            }}
-          />
-        ))}
-      </MapContainer>
-
-      <div className="result-cards">
         {!safetyAvailable && (
-          <p className="info-banner">
-            Les données de sécurité (éclairage, commissariats) sont indisponibles pour le
-            moment : les trajets sont classés par durée, sans score.
+          <p className="alert alert-warn">
+            <IconAlert size={18} />
+            <span>
+              Données de sécurité momentanément indisponibles : trajets classés par durée, sans
+              score.
+            </span>
           </p>
         )}
-        {routes.map((r) => {
-          const style = ROUTE_STYLE[r.type] ?? { color: "#999", label: "Trajet" };
-          const hasScore = typeof r.score === "number";
-          const isSafe = hasScore && r.score >= 65;
-          const isSelected = r.type === selectedType;
-          return (
-            <button
-              key={r.type}
-              type="button"
-              onClick={() => setSelectedType(r.type)}
-              className={`route-card ${r.type === "safe" ? "route-card-highlight" : ""} ${
-                isSelected ? "route-card-selected" : ""
-              }`}
-            >
-              <div className="route-card-title">
-                {style.label}
-                {isSelected && <span className="route-card-check">✓ Sélectionné</span>}
-              </div>
-              <div className="route-card-body">
-                <span>Temps : {formatDuration(r.duration)}</span>
-                <span>Distance : {formatDistance(r.distance)}</span>
-              </div>
-              {hasScore ? (
-                <div className={`score-badge ${isSafe ? "score-safe" : "score-warning"}`}>
-                  Score sécurité : {r.score}% {isSafe ? "✔" : "⚠"}
+
+        <div className="route-list" role="radiogroup" aria-label="Trajets">
+          {routes.map((r) => {
+            const style = routeStyle(r.type);
+            const selected = r.type === selectedType;
+            return (
+              <button
+                key={r.type}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                className={`route-card ${selected ? "selected" : ""}`}
+                style={{ "--route-color": style.color }}
+                onClick={() => setSelectedType(r.type)}
+              >
+                <div className="route-main">
+                  <div className="route-label">
+                    {style.label}
+                    {r.type === "safe" && <span className="tag tag-safe">Recommandé</span>}
+                  </div>
+                  <div className="route-time">
+                    {formatMinutes(r.duration)}
+                    <small> min</small>
+                  </div>
+                  <div className="route-meta">
+                    <IconRuler size={14} />
+                    {formatDistance(r.distance)} · arrivée {formatArrival(r.duration)}
+                  </div>
                 </div>
-              ) : (
-                <div className="score-badge score-unknown">Score sécurité indisponible</div>
-              )}
-            </button>
-          );
-        })}
+                <ScoreRing score={r.score} />
+              </button>
+            );
+          })}
+        </div>
 
         <button
           type="button"
-          className="start-navigation"
+          className="btn btn-primary btn-block btn-lg"
           onClick={() => onStart({ route: selectedRoute, start, end })}
         >
-          Lancer le trajet
+          <IconNavigate size={20} /> Démarrer
         </button>
-      </div>
+      </section>
     </div>
   );
 }

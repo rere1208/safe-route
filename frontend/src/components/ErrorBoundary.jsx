@@ -1,4 +1,5 @@
 import { Component } from "react";
+import { IconAlert } from "./Icons";
 
 // Filet de sécurité : si un écran plante (donnée inattendue, bug), on affiche
 // un message avec un bouton pour repartir de l'accueil, au lieu d'une page
@@ -24,11 +25,12 @@ export default class ErrorBoundary extends Component {
   render() {
     if (this.state.error) {
       return (
-        <div className="home-screen">
-          <div className="home-card crash-card">
+        <div className="screen crash">
+          <div className="crash-card">
+            <IconAlert size={40} />
             <h2>Oups, quelque chose s&apos;est mal passé.</h2>
             <p>L&apos;écran a rencontré une erreur inattendue.</p>
-            <button type="button" className="home-submit" onClick={this.handleReset}>
+            <button type="button" className="btn btn-primary btn-block" onClick={this.handleReset}>
               Revenir à l&apos;accueil
             </button>
           </div>
@@ -36,6 +38,10 @@ export default class ErrorBoundary extends Component {
       );
     }
     // La clé change à chaque réinitialisation : les écrans repartent de zéro.
-    return <div key={this.state.resetKey} className="app-root">{this.props.children}</div>;
+    return (
+      <div key={this.state.resetKey} className="app-root">
+        {this.props.children}
+      </div>
+    );
   }
 }

@@ -4,7 +4,8 @@ import ResultScreen from "./components/ResultScreen";
 import NavigationScreen from "./components/NavigationScreen";
 import SettingsScreen from "./components/SettingsScreen";
 import ErrorBoundary from "./components/ErrorBoundary";
-import { loadSettings } from "./settings";
+import { applyTheme, loadSettings } from "./settings";
+import { IconWifiOff } from "./components/Icons";
 import "./App.css";
 
 function useOnlineStatus() {
@@ -26,6 +27,17 @@ function Screens() {
   const [activeTrip, setActiveTrip] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
   const [settings, setSettings] = useState(loadSettings);
+  // Dernière recherche : l'accueil la réaffiche quand on revient en arrière.
+  const [lastQuery, setLastQuery] = useState({ from: null, to: null });
+
+  useEffect(() => {
+    applyTheme(settings.theme);
+  }, [settings.theme]);
+
+  function handleComputed(result) {
+    setLastQuery({ from: result.start, to: result.end });
+    setTrip(result);
+  }
 
   if (showSettings) {
     return (
@@ -38,7 +50,14 @@ function Screens() {
   }
 
   if (!trip) {
-    return <HomeScreen onComputed={setTrip} onOpenSettings={() => setShowSettings(true)} />;
+    return (
+      <HomeScreen
+        initialFrom={lastQuery.from}
+        initialTo={lastQuery.to}
+        onComputed={handleComputed}
+        onOpenSettings={() => setShowSettings(true)}
+      />
+    );
   }
 
   if (activeTrip) {
@@ -57,6 +76,7 @@ export default function App() {
     <>
       {!online && (
         <div className="offline-banner" role="status">
+          <IconWifiOff size={16} />
           Hors ligne : les recherches et le calcul d&apos;itinéraire sont indisponibles.
         </div>
       )}
