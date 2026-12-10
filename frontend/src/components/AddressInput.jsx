@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Geolocation } from "@capacitor/geolocation";
-import { geocodeAddress, reverseGeocode } from "../api";
+import { geocodeAddress, isAbortError, reverseGeocode } from "../api";
+import { geolocationErrorMessage } from "../geo";
 
 export default function AddressInput({
   placeholder,
@@ -25,17 +26,24 @@ export default function AddressInput({
       return;
     }
 
+    // Annule la recherche précédente : sans ça, une réponse lente à une
+    // ancienne saisie pourrait écraser les suggestions de la saisie actuelle.
+    const controller = new AbortController();
+
     debounceRef.current = setTimeout(async () => {
       try {
-        const results = await geocodeAddress(value);
+        const results = await geocodeAddress(value, { signal: controller.signal });
         setSuggestions(results);
         setOpen(true);
-      } catch {
-        setSuggestions([]);
+      } catch (err) {
+        if (!isAbortError(err)) setSuggestions([]);
       }
     }, 400);
 
-    return () => clearTimeout(debounceRef.current);
+    return () => {
+      clearTimeout(debounceRef.current);
+      controller.abort();
+    };
   }, [value]);
 
   function handleSelect(item) {
@@ -56,15 +64,26 @@ export default function AddressInput({
     setLocateError("");
     setLocating(true);
 
+    let position;
     try {
-      const position = await Geolocation.getCurrentPosition({
+      position = await Geolocation.getCurrentPosition({
         enableHighAccuracy: true,
         timeout: 10000,
+        maximumAge: 30000,
       });
-      const place = await reverseGeocode(position.coords.latitude, position.coords.longitude);
-      handleSelect(place);
     } catch (err) {
-      setLocateError(err.message || "Position refusée ou indisponible.");
+      setLocateError(geolocationErrorMessage(err));
+      setLocating(false);
+      return;
+    }
+
+    const { latitude: lat, longitude: lng } = position.coords;
+    try {
+      handleSelect(await reverseGeocode(lat, lng));
+    } catch {
+      // Le GPS a fonctionné : même sans adresse lisible, on peut partir de
+      // ces coordonnées plutôt que de bloquer l'utilisateur.
+      handleSelect({ label: "Ma position", lat, lng });
     } finally {
       setLocating(false);
     }

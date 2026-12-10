@@ -1,12 +1,27 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import HomeScreen from "./components/HomeScreen";
 import ResultScreen from "./components/ResultScreen";
 import NavigationScreen from "./components/NavigationScreen";
 import SettingsScreen from "./components/SettingsScreen";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { loadSettings } from "./settings";
 import "./App.css";
 
-export default function App() {
+function useOnlineStatus() {
+  const [online, setOnline] = useState(() => navigator.onLine !== false);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine !== false);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return online;
+}
+
+function Screens() {
   const [trip, setTrip] = useState(null);
   const [activeTrip, setActiveTrip] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -33,4 +48,21 @@ export default function App() {
   }
 
   return <ResultScreen trip={trip} onBack={() => setTrip(null)} onStart={setActiveTrip} />;
+}
+
+export default function App() {
+  const online = useOnlineStatus();
+
+  return (
+    <>
+      {!online && (
+        <div className="offline-banner" role="status">
+          Hors ligne : les recherches et le calcul d&apos;itinéraire sont indisponibles.
+        </div>
+      )}
+      <ErrorBoundary>
+        <Screens />
+      </ErrorBoundary>
+    </>
+  );
 }

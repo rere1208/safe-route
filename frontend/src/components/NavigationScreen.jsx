@@ -1,24 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap } from "react-leaflet";
 import { Geolocation } from "@capacitor/geolocation";
 import L from "leaflet";
 import "../leafletIcons";
+import { TILE_ATTRIBUTION, TILE_MAX_ZOOM, TILE_URL } from "../mapTiles";
 import { AVATARS, DEFAULT_SETTINGS } from "../settings";
+import { fetchRoutes } from "../api";
+import { distanceToRouteMeters, geolocationErrorMessage, haversineMeters } from "../geo";
 
 const ROUTE_COLORS = { safe: "#2e7d32", fast: "#e53935", alt: "#f5a623" };
 const SIMULATION_SPEED_MPS = 30; // vitesse accélérée pour tester sans se déplacer
 const ARRIVAL_THRESHOLD_M = 15; // distance jugée suffisante pour considérer l'arrivée
 
-function haversineMeters(lat1, lng1, lat2, lng2) {
-  const R = 6371000;
-  const toRad = (d) => (d * Math.PI) / 180;
-  const dphi = toRad(lat2 - lat1);
-  const dlambda = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dphi / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dlambda / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a));
-}
+// Détection de sortie de trajet : il faut plusieurs positions GPS précises
+// d'affilée loin du tracé, pour ne pas recalculer à cause d'un seul point
+// GPS imprécis (fréquent entre les immeubles).
+const OFF_ROUTE_DISTANCE_M = 40;
+const OFF_ROUTE_CONFIRMATIONS = 3;
+const MAX_USABLE_ACCURACY_M = 50;
+const REROUTE_COOLDOWN_MS = 20000;
 
 function nearestIndexOnRoute(coordinates, lat, lng) {
   let bestIndex = 0;
@@ -104,42 +104,112 @@ function RecenterOnMove({ position }) {
 }
 
 export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETTINGS }) {
-  const { route, end } = trip;
-  const steps = route.steps ?? [];
+  const { end } = trip;
+  // L'itinéraire peut être remplacé en cours de route (recalcul).
+  const [route, setRoute] = useState(trip.route);
+  const steps = useMemo(() => route.steps ?? [], [route]);
   const stepStarts = useMemo(() => buildStepStarts(steps), [steps]);
   const userIcon = useMemo(() => buildUserIcon(settings.avatar), [settings.avatar]);
 
   const [position, setPosition] = useState({ lat: trip.start.lat, lng: trip.start.lng });
-  const [geoError, setGeoError] = useState(false);
+  const [geoError, setGeoError] = useState("");
   const [voiceEnabled, setVoiceEnabled] = useState(settings.voiceEnabled);
   const [stepIndex, setStepIndex] = useState(0);
   const [simulating, setSimulating] = useState(false);
+  const [rerouting, setRerouting] = useState(false);
+  const [rerouteError, setRerouteError] = useState("");
   const watchIdRef = useRef(null);
   const lastAnnouncedRef = useRef(-1);
   const ignoreGeoRef = useRef(false);
   const simulatedDistanceRef = useRef(0);
+  const offRouteCountRef = useRef(0);
+  const lastRerouteAtRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      window.speechSynthesis?.cancel();
+    };
+  }, []);
+
+  const reroute = useCallback(
+    async (from) => {
+      lastRerouteAtRef.current = Date.now();
+      offRouteCountRef.current = 0;
+      setRerouting(true);
+      setRerouteError("");
+      try {
+        const { routes } = await fetchRoutes({ lat: from.lat, lng: from.lng }, { lat: end.lat, lng: end.lng });
+        if (!mountedRef.current) return;
+        if (!routes?.length) throw new Error("Aucun itinéraire trouvé");
+        setRoute(routes[0]);
+        setStepIndex(0);
+        lastAnnouncedRef.current = -1;
+        if (voiceEnabled) speak("Itinéraire recalculé");
+      } catch (err) {
+        if (mountedRef.current) {
+          setRerouteError(`Recalcul impossible : ${err.message}. Nouvel essai bientôt.`);
+        }
+      } finally {
+        if (mountedRef.current) setRerouting(false);
+      }
+    },
+    [end, voiceEnabled]
+  );
+
+  // Suivi GPS. On garde une référence à jour du dernier callback pour que
+  // l'abonnement GPS (créé une seule fois) voie toujours l'itinéraire actuel.
+  const handleFixRef = useRef(null);
+  handleFixRef.current = (pos) => {
+    const fix = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    const accuracy = pos.coords.accuracy ?? Infinity;
+    setGeoError("");
+    setPosition(fix);
+
+    if (rerouting || accuracy > MAX_USABLE_ACCURACY_M) return;
+    const offBy = distanceToRouteMeters(route.geometry.coordinates, fix.lat, fix.lng);
+    if (offBy <= OFF_ROUTE_DISTANCE_M) {
+      offRouteCountRef.current = 0;
+      return;
+    }
+    offRouteCountRef.current += 1;
+    const cooledDown = Date.now() - lastRerouteAtRef.current > REROUTE_COOLDOWN_MS;
+    const notArrived = haversineMeters(fix.lat, fix.lng, end.lat, end.lng) > ARRIVAL_THRESHOLD_M;
+    if (offRouteCountRef.current >= OFF_ROUTE_CONFIRMATIONS && cooledDown && notArrived) {
+      reroute(fix);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
 
-    Geolocation.watchPosition(
-      { enableHighAccuracy: true, timeout: 10000 },
-      (pos, err) => {
-        if (cancelled || ignoreGeoRef.current) return;
-        if (err || !pos) {
-          setGeoError(true);
-          return;
-        }
-        setPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }, (pos, err) => {
+      if (cancelled || ignoreGeoRef.current) return;
+      if (err || !pos) {
+        setGeoError(geolocationErrorMessage(err));
+        return;
       }
-    ).then((id) => {
-      if (!cancelled) watchIdRef.current = id;
-    });
+      handleFixRef.current(pos);
+    })
+      .then((id) => {
+        if (cancelled) {
+          Geolocation.clearWatch({ id });
+        } else {
+          watchIdRef.current = id;
+        }
+      })
+      .catch((err) => {
+        // Permission refusée ou localisation désactivée dès le départ.
+        if (!cancelled) setGeoError(geolocationErrorMessage(err));
+      });
 
     return () => {
       cancelled = true;
       if (watchIdRef.current !== null) {
         Geolocation.clearWatch({ id: watchIdRef.current });
+        watchIdRef.current = null;
       }
     };
   }, []);
@@ -176,6 +246,7 @@ export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETT
     }
     simulatedDistanceRef.current = 0;
     ignoreGeoRef.current = true;
+    setGeoError("");
     setSimulating(true);
   }
 
@@ -198,12 +269,12 @@ export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETT
     }
 
     const rawIndex = findCurrentStepIndex(stepStarts, traveledMeters);
-    setStepIndex((prev) => Math.max(prev, rawIndex));
+    setStepIndex((prev) => Math.min(steps.length - 1, Math.max(prev, rawIndex)));
   }, [stepStarts, traveledMeters, steps.length, remainingMeters]);
 
   useEffect(() => {
     if (steps.length === 0 || !voiceEnabled) return;
-    if (stepIndex !== lastAnnouncedRef.current) {
+    if (stepIndex !== lastAnnouncedRef.current && steps[stepIndex]) {
       lastAnnouncedRef.current = stepIndex;
       speak(steps[stepIndex].text);
     }
@@ -242,11 +313,11 @@ export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETT
         </div>
       )}
 
+      {rerouting && <p className="nav-banner">Tu t&apos;es écarté du trajet : recalcul de l&apos;itinéraire…</p>}
+      {!rerouting && rerouteError && <p className="nav-banner nav-banner-error">{rerouteError}</p>}
+
       <MapContainer center={[position.lat, position.lng]} zoom={16} className="result-map">
-        <TileLayer
-          attribution="&copy; OpenStreetMap contributors &copy; CARTO"
-          url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-        />
+        <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} maxZoom={TILE_MAX_ZOOM} />
 
         <RecenterOnMove position={position} />
 
@@ -263,9 +334,7 @@ export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETT
 
       <div className="nav-panel">
         {geoError && (
-          <p className="home-error">
-            Position GPS indisponible — affichage du trajet sans suivi en direct.
-          </p>
+          <p className="home-error">{geoError} Le trajet reste affiché, sans suivi en direct.</p>
         )}
         <div className="nav-distance">
           Distance restante : {(remainingMeters / 1000).toFixed(2)} km

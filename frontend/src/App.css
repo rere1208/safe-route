@@ -483,3 +483,66 @@
 .avatar-emoji {
   font-size: 28px;
 }
+
+/* ---------- Fiabilité : bandeaux d'état, erreurs ---------- */
+
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-root {
+  flex: 1;
+  min-height: 0;
+}
+
+.offline-banner {
+  flex-shrink: 0;
+  padding: 8px 16px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
+  text-align: center;
+  z-index: 2000;
+}
+
+.info-banner {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff4e0;
+  color: #7a4d00;
+  font-size: 13px;
+}
+
+.nav-banner {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 13px;
+  background: #fff4e0;
+  color: #7a4d00;
+}
+
+.nav-banner-error {
+  background: #fdecea;
+  color: #b71c1c;
+}
+
+.score-unknown {
+  background: #9e9e9e;
+}
+
+.crash-card {
+  text-align: center;
+}
+
+.crash-card h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.crash-card p {
+  margin: 0 0 16px;
+  color: #555;
+}
