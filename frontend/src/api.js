@@ -61,7 +61,16 @@ export class ApiError extends Error {
 
 async function request(
   path,
-  { method = "GET", body, signal, timeoutMs = DEFAULT_TIMEOUT_MS, notFound, token } = {}
+  {
+    method = "GET",
+    body,
+    signal,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    notFound,
+    token,
+    headers: extraHeaders,
+    keepalive = false,
+  } = {}
 ) {
   if (!API_BASE) {
     throw new Error("Serveur non configuré (VITE_API_URL manquant).");
@@ -83,7 +92,10 @@ async function request(
       headers: {
         ...(body ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...extraHeaders,
       },
+      // keepalive : la requête part même si la page se ferme (fin de partage).
+      keepalive,
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
@@ -137,7 +149,9 @@ export function reverseGeocode(lat, lng) {
 export function fetchRoutes(start, end, { signal } = {}) {
   return request("/route", {
     method: "POST",
-    body: { start, end },
+    // L'heure locale permet au serveur d'adapter le score (de nuit : éclairage
+    // et parcs comptent davantage).
+    body: { start, end, hour: new Date().getHours() },
     signal,
     timeoutMs: ROUTE_TIMEOUT_MS,
   });
@@ -168,3 +182,32 @@ export function savePlaceRemote(token, kind, { label, lat, lng }) {
 export function deletePlaceRemote(token, kind) {
   return request(`/me/places/${kind}`, { method: "DELETE", token });
 }
+
+// --- Partage de trajet en direct --------------------------------------------
+
+export function createShare(body) {
+  return request("/share", { method: "POST", body });
+}
+
+export function updateShare(id, secret, body, { keepalive = false } = {}) {
+  return request(`/share/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body,
+    headers: { "X-Share-Key": secret },
+    keepalive,
+    timeoutMs: 10000,
+  });
+}
+
+export function fetchShare(id, { signal } = {}) {
+  return request(`/share/${encodeURIComponent(id)}`, {
+    signal,
+    notFound: "Ce suivi est terminé ou a expiré.",
+  });
+}
+
+// Adresse publique de l'appli, pour les liens de suivi envoyés à un proche.
+// Dans l'app native, l'origine est "localhost" : il faut VITE_PUBLIC_URL.
+export const PUBLIC_URL =
+  trimUrl(import.meta.env.VITE_PUBLIC_URL) ??
+  (Capacitor.isNativePlatform() ? null : window.location.origin);

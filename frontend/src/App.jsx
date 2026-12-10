@@ -4,6 +4,7 @@ import ResultScreen from "./components/ResultScreen";
 import NavigationScreen from "./components/NavigationScreen";
 import SettingsScreen from "./components/SettingsScreen";
 import AuthScreen from "./components/AuthScreen";
+import TrackScreen from "./components/TrackScreen";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { applyTheme, loadSettings } from "./settings";
 import { useAccount } from "./account";
@@ -80,15 +81,31 @@ function Screens() {
 
   if (activeTrip) {
     return (
-      <NavigationScreen trip={activeTrip} settings={settings} onExit={() => setActiveTrip(null)} />
+      <NavigationScreen
+        trip={activeTrip}
+        settings={settings}
+        userName={session.mode === "user" ? session.user.name : null}
+        onExit={() => setActiveTrip(null)}
+      />
     );
   }
 
   return <ResultScreen trip={trip} onBack={() => setTrip(null)} onStart={setActiveTrip} />;
 }
 
+// Lien de suivi envoyé à un proche : https://…/?suivi=<id>
+const TRACK_ID = new URLSearchParams(window.location.search).get("suivi");
+
 export default function App() {
   const online = useOnlineStatus();
+
+  if (TRACK_ID) {
+    return (
+      <ErrorBoundary>
+        <TrackScreen shareId={TRACK_ID} />
+      </ErrorBoundary>
+    );
+  }
 
   return (
     <>

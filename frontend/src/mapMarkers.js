@@ -28,3 +28,10 @@ export function userIcon(avatarKey) {
     iconAnchor: [22, 22],
   });
 }
+
+export const policeIcon = L.divIcon({
+  className: "",
+  html: '<div class="marker-police" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></svg></div>',
+  iconSize: [30, 30],
+  iconAnchor: [15, 15],
+});

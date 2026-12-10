@@ -7,11 +7,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .accounts import router as accounts_router
+from .shares import router as shares_router
 from .safety import compute_safety, current_hour, is_night, snapshot_info
 from .upstream import RateLimiter, TTLCache, UpstreamError, request_json
 
 app = FastAPI(title="Safe Route API")
 app.include_router(accounts_router)
+app.include_router(shares_router)
 
 # Autoriser le frontend web (Vite, port variable), l'app native Capacitor
 # (qui sert son contenu depuis https://localhost sur Android/iOS), et l'accès

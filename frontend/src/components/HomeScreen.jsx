@@ -86,7 +86,7 @@ export default function HomeScreen({
         throw new Error("Le départ et la destination sont au même endroit.");
       }
 
-      const { routes, safety_available: safetyAvailable = true } = await fetchRoutes(
+      const { routes, safety_available: safetyAvailable = true, night = false } = await fetchRoutes(
         { lat: start.lat, lng: start.lng },
         { lat: end.lat, lng: end.lng }
       );
@@ -95,7 +95,7 @@ export default function HomeScreen({
       }
 
       setHistory(addToHistory(start, end));
-      onComputed({ start, end, routes, safetyAvailable });
+      onComputed({ start, end, routes, safetyAvailable, night });
     } catch (err) {
       setError(err.message || "Une erreur est survenue, réessaie.");
     } finally {
