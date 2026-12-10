@@ -3,9 +3,16 @@ import logo from "../assets/logo.png";
 import { geocodeAddress, fetchRoutes } from "../api";
 import AddressInput from "./AddressInput";
 
+import { haversineMeters } from "../geo";
+
+const MIN_TRIP_METERS = 20;
+
 async function resolvePlace(text, selected) {
   if (selected) return selected;
   const results = await geocodeAddress(text);
+  if (!results?.length) {
+    throw new Error(`Adresse introuvable : "${text.trim()}"`);
+  }
   return results[0];
 }
 
@@ -32,12 +39,19 @@ export default function HomeScreen({ onComputed, onOpenSettings }) {
         resolvePlace(toText, toPlace),
       ]);
 
-      const { routes } = await fetchRoutes(
+      if (haversineMeters(start.lat, start.lng, end.lat, end.lng) < MIN_TRIP_METERS) {
+        throw new Error("Le départ et la destination sont au même endroit.");
+      }
+
+      const { routes, safety_available: safetyAvailable = true } = await fetchRoutes(
         { lat: start.lat, lng: start.lng },
         { lat: end.lat, lng: end.lng }
       );
+      if (!routes?.length) {
+        throw new Error("Aucun itinéraire trouvé entre ces deux adresses.");
+      }
 
-      onComputed({ start, end, routes });
+      onComputed({ start, end, routes, safetyAvailable });
     } catch (err) {
       setError(err.message || "Une erreur est survenue, réessaie.");
     } finally {

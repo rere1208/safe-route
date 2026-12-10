@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { MapContainer, TileLayer, Marker, Polyline, Popup } from "react-leaflet";
 import "../leafletIcons";
+import { TILE_ATTRIBUTION, TILE_MAX_ZOOM, TILE_URL } from "../mapTiles";
 
 const ROUTE_STYLE = {
   safe: { color: "#2e7d32", label: "Trajet recommandé" },
@@ -17,7 +18,7 @@ function formatDistance(meters) {
 }
 
 export default function ResultScreen({ trip, onBack, onStart }) {
-  const { start, end, routes } = trip;
+  const { start, end, routes, safetyAvailable = true } = trip;
   const center = useMemo(() => [start.lat, start.lng], [start]);
   const [selectedType, setSelectedType] = useState(routes[0]?.type);
 
@@ -33,10 +34,7 @@ export default function ResultScreen({ trip, onBack, onStart }) {
       </div>
 
       <MapContainer center={center} zoom={14} className="result-map">
-        <TileLayer
-          attribution="&copy; OpenStreetMap contributors &copy; CARTO"
-          url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-        />
+        <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} maxZoom={TILE_MAX_ZOOM} />
 
         <Marker position={[start.lat, start.lng]}>
           <Popup>Départ</Popup>
@@ -59,9 +57,16 @@ export default function ResultScreen({ trip, onBack, onStart }) {
       </MapContainer>
 
       <div className="result-cards">
+        {!safetyAvailable && (
+          <p className="info-banner">
+            Les données de sécurité (éclairage, commissariats) sont indisponibles pour le
+            moment : les trajets sont classés par durée, sans score.
+          </p>
+        )}
         {routes.map((r) => {
           const style = ROUTE_STYLE[r.type] ?? { color: "#999", label: "Trajet" };
-          const isSafe = r.score >= 65;
+          const hasScore = typeof r.score === "number";
+          const isSafe = hasScore && r.score >= 65;
           const isSelected = r.type === selectedType;
           return (
             <button
@@ -80,9 +85,13 @@ export default function ResultScreen({ trip, onBack, onStart }) {
                 <span>Temps : {formatDuration(r.duration)}</span>
                 <span>Distance : {formatDistance(r.distance)}</span>
               </div>
-              <div className={`score-badge ${isSafe ? "score-safe" : "score-warning"}`}>
-                Score sécurité : {r.score}% {isSafe ? "✔" : "⚠"}
-              </div>
+              {hasScore ? (
+                <div className={`score-badge ${isSafe ? "score-safe" : "score-warning"}`}>
+                  Score sécurité : {r.score}% {isSafe ? "✔" : "⚠"}
+                </div>
+              ) : (
+                <div className="score-badge score-unknown">Score sécurité indisponible</div>
+              )}
             </button>
           );
         })}
