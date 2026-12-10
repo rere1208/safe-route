@@ -1,5 +1,8 @@
 {
   "appId": "com.epsi.saferoute",
   "appName": "SafeRoute",
-  "webDir": "dist"
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": true
+  }
 }
