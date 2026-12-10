@@ -13,3 +13,6 @@ __pycache__/
 .env
 # Tests
 .pytest_cache/
+
+# Base de données locale des comptes (backend)
+backend/data/

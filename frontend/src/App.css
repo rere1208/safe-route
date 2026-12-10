@@ -336,25 +336,12 @@ body {
   background: var(--bg);
 }
 
-.home::before {
-  content: "";
+/* Fond photo de l'accueil (voir PhotoBackdrop) */
+.home-hero {
   position: absolute;
   inset: 0 0 auto 0;
-  height: 300px;
-  background: var(--brand-gradient);
+  height: calc(330px + var(--safe-top));
   border-radius: 0 0 36px 36px;
-  z-index: 0;
-}
-
-.home::after {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 300px;
-  border-radius: 0 0 36px 36px;
-  background:
-    radial-gradient(circle at 85% 10%, rgba(255, 255, 255, 0.22), transparent 45%),
-    radial-gradient(circle at 10% 90%, rgba(240, 125, 26, 0.25), transparent 40%);
   z-index: 0;
 }
 
@@ -1524,4 +1511,715 @@ li + li > .recent-item {
     margin: -22px auto 0;
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   }
+}
+
+/* =====================================================================
+   Photos de France (accueil, connexion)
+   ===================================================================== */
+
+.photo-backdrop {
+  overflow: hidden;
+  background: var(--brand-gradient);
+  isolation: isolate;
+}
+
+.photo-slide {
+  position: absolute;
+  inset: -2%;
+  background-size: cover;
+  background-position: center;
+  /* Les deux animations restent identiques quand la photo passe de « active »
+     à « sortante » : elles ne redémarrent donc pas pendant le fondu. */
+  animation:
+    photo-in 1400ms ease-out both,
+    ken-burns 14s ease-out both;
+  will-change: transform, opacity;
+}
+
+.photo-slide.is-active {
+  z-index: 1;
+}
+
+.photo-slide.is-leaving {
+  z-index: 0;
+}
+
+@keyframes photo-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ken-burns {
+  from {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.14) translate3d(-1.5%, -1%, 0);
+  }
+}
+
+.photo-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background:
+    linear-gradient(180deg, rgba(5, 20, 35, 0.55) 0%, rgba(5, 20, 35, 0.15) 38%, rgba(5, 20, 35, 0.55) 100%),
+    linear-gradient(135deg, rgba(11, 94, 168, 0.35), rgba(63, 165, 53, 0.2));
+}
+
+.photo-credit {
+  align-self: flex-start;
+  display: inline-flex;
+  flex-direction: column;
+  max-width: 100%;
+  margin-top: -8px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #fff;
+  text-decoration: none;
+  line-height: 1.25;
+  animation: fade-up 700ms ease-out both;
+}
+
+.photo-credit strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.photo-credit span {
+  font-size: 11px;
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-title,
+.home-title small {
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+.home-hello {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: 0;
+  opacity: 0.92;
+}
+
+/* =====================================================================
+   Animations d'entrée (accueil)
+   ===================================================================== */
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.home-main > * {
+  animation: fade-up 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.home-main > :nth-child(1) {
+  animation-delay: 40ms;
+}
+.home-main > :nth-child(2) {
+  animation-delay: 110ms;
+}
+.home-main > :nth-child(3) {
+  animation-delay: 180ms;
+}
+.home-main > :nth-child(4) {
+  animation-delay: 250ms;
+}
+.home-main > :nth-child(5) {
+  animation-delay: 320ms;
+}
+.home-main > :nth-child(6) {
+  animation-delay: 390ms;
+}
+
+.recent-list li {
+  animation: fade-up 420ms ease-out both;
+}
+.recent-list li:nth-child(2) {
+  animation-delay: 60ms;
+}
+.recent-list li:nth-child(3) {
+  animation-delay: 120ms;
+}
+.recent-list li:nth-child(4) {
+  animation-delay: 180ms;
+}
+.recent-list li:nth-child(5) {
+  animation-delay: 240ms;
+}
+
+/* Tracé du trajet choisi qui se dessine sur la carte */
+.route-draw {
+  stroke-dasharray: 5000;
+  stroke-dashoffset: 5000;
+  animation: route-draw 1400ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes route-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Feuille du bas des résultats / navigation qui monte */
+.sheet {
+  animation: sheet-up 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.route-card {
+  animation: fade-up 420ms ease-out both;
+}
+.route-card:nth-child(2) {
+  animation-delay: 90ms;
+}
+.route-card:nth-child(3) {
+  animation-delay: 180ms;
+}
+
+.maneuver-card {
+  animation: drop-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes drop-in {
+  from {
+    transform: translateY(-24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.maneuver-card.arrived .maneuver-icon {
+  animation: celebrate 900ms ease-in-out 2;
+}
+
+@keyframes celebrate {
+  0%,
+  100% {
+    transform: rotate(0) scale(1);
+  }
+  30% {
+    transform: rotate(-10deg) scale(1.12);
+  }
+  60% {
+    transform: rotate(8deg) scale(1.08);
+  }
+}
+
+/* =====================================================================
+   Raccourcis : domicile et voiture
+   ===================================================================== */
+
+.place-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.place-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.place-tile:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.place-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 16px 14px 14px;
+  border: none;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.place-main:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.place-main:disabled {
+  cursor: default;
+}
+
+.place-main strong {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.place-main small {
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.place-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
+}
+
+.place-home {
+  background: linear-gradient(135deg, #0b5ea8, #138a7a);
+}
+
+.place-car {
+  background: linear-gradient(135deg, #f07d1a, #e5484d);
+}
+
+.place-tile.has-car .place-badge {
+  animation: car-park 700ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+@keyframes car-park {
+  from {
+    transform: translateX(-30px) rotate(-6deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.place-actions {
+  display: flex;
+  border-top: 1px solid var(--border);
+}
+
+.place-actions button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 6px 4px;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.place-actions button + button {
+  border-left: 1px solid var(--border);
+}
+
+.place-actions button:disabled {
+  opacity: 0.5;
+}
+
+.home-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + var(--safe-bottom));
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 32px);
+  padding: 12px 18px 12px 12px;
+  border-radius: 999px;
+  background: #10241b;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: var(--shadow-lg);
+  transform: translateX(-50%);
+  animation: toast-in 3200ms ease both;
+}
+
+.home-toast-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--safe);
+  animation: check-pop 500ms 150ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+@keyframes toast-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 30px);
+  }
+  10%,
+  88% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+}
+
+@keyframes check-pop {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* =====================================================================
+   Fenêtre du bas (domicile)
+   ===================================================================== */
+
+.modal-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(5, 15, 10, 0.45);
+  animation: photo-in 220ms ease-out both;
+}
+
+.modal-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 560px;
+  max-height: 90%;
+  overflow-y: auto;
+  padding: 10px calc(18px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(18px + var(--safe-left));
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  animation: sheet-up 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.modal-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.modal-head .place-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+}
+
+/* Lignes cliquables des paramètres */
+.row-button {
+  width: 100%;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.row-button:hover {
+  background: var(--surface-2);
+}
+
+.row-static {
+  cursor: default;
+}
+
+.group-card > * + * {
+  border-top: 1px solid var(--border);
+}
+
+.row-icon-muted {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.avatar-initial {
+  border-radius: 50%;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+/* =====================================================================
+   Connexion / inscription
+   ===================================================================== */
+
+.auth {
+  position: relative;
+  overflow-y: auto;
+  background: #0b2030;
+}
+
+.auth-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+}
+
+.auth-backdrop .photo-shade {
+  background:
+    linear-gradient(180deg, rgba(5, 20, 35, 0.5) 0%, rgba(5, 20, 35, 0.1) 35%, rgba(5, 20, 35, 0.75) 100%),
+    linear-gradient(135deg, rgba(11, 94, 168, 0.3), rgba(63, 165, 53, 0.15));
+}
+
+.auth-content {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: calc(36px + var(--safe-top)) calc(20px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(20px + var(--safe-left));
+}
+
+.auth-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  color: #fff;
+  animation: fade-up 700ms ease-out both;
+}
+
+.auth-logo {
+  width: 78px;
+  height: auto;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.4));
+  animation: float 5s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.auth-brand h1 {
+  margin: 12px 0 6px;
+  font-size: 34px;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+}
+
+.auth-brand p {
+  max-width: 300px;
+  margin: 0;
+  font-size: 15px;
+  opacity: 0.92;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
+}
+
+.auth-credit {
+  align-self: center;
+  margin: auto 0 0;
+  text-align: center;
+  align-items: center;
+}
+
+.auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  animation: sheet-up 600ms 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.auth-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: var(--radius);
+  background: var(--surface-3);
+}
+
+.auth-tabs-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: transform 280ms cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+
+.auth-tabs-pill.right {
+  transform: translateX(100%);
+}
+
+.auth-tabs button {
+  position: relative;
+  min-height: 40px;
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 200ms;
+}
+
+.auth-tabs button[aria-selected="true"] {
+  color: var(--text);
+}
+
+.auth-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-fields > * {
+  animation: fade-up 360ms ease-out both;
+}
+.auth-fields > :nth-child(2) {
+  animation-delay: 50ms;
+}
+.auth-fields > :nth-child(3) {
+  animation-delay: 100ms;
+}
+
+.auth-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-3);
+  transition: border-color 150ms, background 150ms;
+}
+
+.auth-field:focus-within {
+  border-color: var(--primary);
+  background: var(--surface);
+  color: var(--primary);
+}
+
+.auth-field input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font-size: 16px; /* 16 px : évite le zoom automatique de Safari */
+}
+
+.auth-field input::placeholder {
+  color: var(--text-3);
+}
+
+.auth-eye {
+  display: inline-flex;
+  padding: 6px;
+  border: none;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.auth-guest {
+  align-self: center;
+  padding: 6px 10px;
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Dans la fenêtre du bas, les suggestions s'insèrent dans la page (la
+   fenêtre grandit vers le haut) au lieu de déborder sous l'écran. */
+.modal-sheet .suggestions {
+  position: static;
+  margin-top: 8px;
+  box-shadow: none;
+  border: 1px solid var(--border);
 }
