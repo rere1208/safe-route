@@ -1,14 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, TileLayer, Marker, Polyline, Popup, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Polyline, useMap } from "react-leaflet";
 import { Geolocation } from "@capacitor/geolocation";
-import L from "leaflet";
-import "../leafletIcons";
 import { TILE_ATTRIBUTION, TILE_MAX_ZOOM, TILE_URL } from "../mapTiles";
-import { AVATARS, DEFAULT_SETTINGS } from "../settings";
+import { endIcon, userIcon as buildUserIcon } from "../mapMarkers";
+import { routeStyle, toLatLngs } from "../routeStyles";
+import { formatArrival, formatDistance, formatMinutes } from "../format";
+import { DEFAULT_SETTINGS } from "../settings";
 import { fetchRoutes } from "../api";
 import { distanceToRouteMeters, geolocationErrorMessage, haversineMeters } from "../geo";
-
-const ROUTE_COLORS = { safe: "#2e7d32", fast: "#e53935", alt: "#f5a623" };
+import {
+  IconAlert,
+  IconLocate,
+  IconPause,
+  IconPlay,
+  IconSpinner,
+  IconVolume,
+  IconVolumeOff,
+  ManeuverIcon,
+} from "./Icons";
 const SIMULATION_SPEED_MPS = 30; // vitesse accélérée pour tester sans se déplacer
 const ARRIVAL_THRESHOLD_M = 15; // distance jugée suffisante pour considérer l'arrivée
 
@@ -86,20 +95,22 @@ function speak(text) {
   window.speechSynthesis.speak(utterance);
 }
 
-function buildUserIcon(avatarKey) {
-  const emoji = AVATARS[avatarKey]?.emoji ?? AVATARS.pedestrian.emoji;
-  return L.divIcon({
-    className: "user-position-marker",
-    html: `<div class="user-position-dot avatar-${avatarKey}"><span class="avatar-emoji">${emoji}</span></div>`,
-    iconSize: [36, 36],
-  });
-}
-
-function RecenterOnMove({ position }) {
+/**
+ * Garde la carte centrée sur l'utilisateur, sauf s'il la déplace lui-même
+ * pour regarder ailleurs : un bouton permet alors de recentrer.
+ */
+function FollowUser({ position, following, onUserMove }) {
   const map = useMap();
   useEffect(() => {
-    map.setView([position.lat, position.lng], map.getZoom(), { animate: true });
-  }, [position, map]);
+    const stopFollowing = () => onUserMove();
+    map.on("dragstart", stopFollowing);
+    return () => map.off("dragstart", stopFollowing);
+  }, [map, onUserMove]);
+  useEffect(() => {
+    if (following) {
+      map.setView([position.lat, position.lng], Math.max(map.getZoom(), 16), { animate: true });
+    }
+  }, [position, following, map]);
   return null;
 }
 
@@ -110,6 +121,8 @@ export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETT
   const steps = useMemo(() => route.steps ?? [], [route]);
   const stepStarts = useMemo(() => buildStepStarts(steps), [steps]);
   const userIcon = useMemo(() => buildUserIcon(settings.avatar), [settings.avatar]);
+  const [following, setFollowing] = useState(true);
+  const stopFollowing = useCallback(() => setFollowing(false), []);
 
   const [position, setPosition] = useState({ lat: trip.start.lat, lng: trip.start.lng });
   const [geoError, setGeoError] = useState("");
@@ -244,9 +257,14 @@ export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETT
       ignoreGeoRef.current = false;
       return;
     }
-    simulatedDistanceRef.current = 0;
+    // Reprend là où la simulation s'était arrêtée, ou repart du début si
+    // elle était allée jusqu'au bout.
+    if (simulatedDistanceRef.current >= route.distance) {
+      simulatedDistanceRef.current = 0;
+    }
     ignoreGeoRef.current = true;
     setGeoError("");
+    setFollowing(true);
     setSimulating(true);
   }
 
@@ -280,72 +298,132 @@ export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETT
     }
   }, [stepIndex, steps, voiceEnabled]);
 
-  const color = ROUTE_COLORS[route.type] ?? "#2e7d32";
+  const color = routeStyle(route.type).color;
   const currentStep = steps[stepIndex];
+  const nextStep = steps[stepIndex + 1];
   const hasArrived = stepIndex === steps.length - 1 && remainingMeters <= ARRIVAL_THRESHOLD_M;
   const nextStepStart = stepStarts[stepIndex + 1] ?? route.distance;
-  const distanceToManeuver = Math.max(0, Math.round(nextStepStart - traveledMeters));
+  const distanceToManeuver = Math.max(0, nextStepStart - traveledMeters);
+  // Temps restant au rythme prévu par l'itinéraire.
+  const secondsPerMeter = route.distance > 0 ? route.duration / route.distance : 0.8;
+  const remainingSeconds = remainingMeters * secondsPerMeter;
+  const progress = route.distance > 0 ? Math.min(1, traveledMeters / route.distance) : 0;
+  const routeLatLngs = useMemo(() => toLatLngs(route), [route]);
 
   return (
-    <div className="result-screen">
-      <div className="result-header">
-        <button className="back-button" onClick={handleExit} aria-label="Quitter">
-          ←
-        </button>
-        <span>NAVIGATION EN COURS</span>
-      </div>
+    <div className="screen">
+      <div className="map-wrap">
+        <MapContainer center={[position.lat, position.lng]} zoom={17} className="map" zoomControl={false}>
+          <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} maxZoom={TILE_MAX_ZOOM} />
+          <FollowUser position={position} following={following} onUserMove={stopFollowing} />
 
-      {currentStep && (
-        <div className={`nav-instruction ${hasArrived ? "nav-instruction-arrived" : ""}`}>
-          <div className="nav-instruction-text">{currentStep.text}</div>
-          {!hasArrived && (
-            <div className="nav-instruction-distance">dans {distanceToManeuver} m</div>
+          <Polyline positions={routeLatLngs} pathOptions={{ color: "#ffffff", weight: 12, opacity: 0.95 }} />
+          <Polyline positions={routeLatLngs} pathOptions={{ color, weight: 8, lineCap: "round" }} />
+
+          <Marker position={[end.lat, end.lng]} icon={endIcon} title="Arrivée" />
+          <Marker position={[position.lat, position.lng]} icon={userIcon} zIndexOffset={1000} />
+        </MapContainer>
+
+        <div className="nav-top">
+          {currentStep && (
+            <div className={`maneuver-card ${hasArrived ? "arrived" : ""}`} role="status" aria-live="polite">
+              <div className="maneuver-icon">
+                <ManeuverIcon
+                  type={hasArrived ? "arrive" : nextStep?.type ?? currentStep.type}
+                  modifier={hasArrived ? null : nextStep?.modifier ?? currentStep.modifier}
+                />
+              </div>
+              <div className="maneuver-text">
+                <div className="maneuver-distance">
+                  {hasArrived ? "Tu es arrivé !" : formatDistance(distanceToManeuver)}
+                </div>
+                <div className="maneuver-label">
+                  {hasArrived ? "Bon retour, et à bientôt sur SafeRoute." : nextStep?.text ?? currentStep.text}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="icon-btn icon-btn-glass"
+                onClick={() => setVoiceEnabled((v) => !v)}
+                aria-label={voiceEnabled ? "Couper le guidage vocal" : "Activer le guidage vocal"}
+                title={voiceEnabled ? "Couper le son" : "Activer le son"}
+              >
+                {voiceEnabled ? <IconVolume /> : <IconVolumeOff />}
+              </button>
+            </div>
           )}
+
+          {rerouting && (
+            <div className="nav-toast">
+              <IconSpinner size={18} />
+              Tu t&apos;es écarté du trajet : recalcul…
+            </div>
+          )}
+          {!rerouting && rerouteError && (
+            <div className="nav-toast error">
+              <IconAlert size={18} />
+              {rerouteError}
+            </div>
+          )}
+          {geoError && !simulating && (
+            <div className="nav-toast warn">
+              <IconAlert size={18} />
+              <span>{geoError} Le trajet reste affiché, sans suivi en direct.</span>
+            </div>
+          )}
+        </div>
+
+        {!following && (
           <button
             type="button"
-            className="voice-toggle"
-            onClick={() => setVoiceEnabled((v) => !v)}
-            aria-label={voiceEnabled ? "Couper le son" : "Activer le son"}
-            title={voiceEnabled ? "Couper le son" : "Activer le son"}
+            className="icon-btn floating recenter-floating"
+            onClick={() => setFollowing(true)}
+            aria-label="Recentrer sur ma position"
           >
-            {voiceEnabled ? "🔊" : "🔇"}
+            <IconLocate />
+          </button>
+        )}
+      </div>
+
+      <section className="sheet" aria-label="Progression du trajet">
+        <div className="sheet-handle" />
+        <div className="nav-stats">
+          <div className="nav-stat">
+            <strong>{hasArrived ? 0 : formatMinutes(remainingSeconds)}</strong>
+            <span>min restantes</span>
+          </div>
+          <div className="nav-stat">
+            <strong>{formatDistance(hasArrived ? 0 : remainingMeters)}</strong>
+            <span>à parcourir</span>
+          </div>
+          <div className="nav-stat">
+            <strong>{formatArrival(hasArrived ? 0 : remainingSeconds)}</strong>
+            <span>arrivée</span>
+          </div>
+        </div>
+        <div
+          className="nav-progress"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress * 100)}
+        >
+          <div style={{ width: `${progress * 100}%` }} />
+        </div>
+        <div className="nav-actions">
+          <button type="button" className="btn btn-secondary" onClick={toggleSimulation}>
+            {simulating ? <IconPause size={18} /> : <IconPlay size={18} />}
+            {simulating ? "Pause" : "Simuler"}
+          </button>
+          <button
+            type="button"
+            className={`btn ${hasArrived ? "btn-success" : "btn-danger"}`}
+            onClick={handleExit}
+          >
+            {hasArrived ? "Terminer" : "Arrêter"}
           </button>
         </div>
-      )}
-
-      {rerouting && <p className="nav-banner">Tu t&apos;es écarté du trajet : recalcul de l&apos;itinéraire…</p>}
-      {!rerouting && rerouteError && <p className="nav-banner nav-banner-error">{rerouteError}</p>}
-
-      <MapContainer center={[position.lat, position.lng]} zoom={16} className="result-map">
-        <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} maxZoom={TILE_MAX_ZOOM} />
-
-        <RecenterOnMove position={position} />
-
-        <Marker position={[position.lat, position.lng]} icon={userIcon} />
-        <Marker position={[end.lat, end.lng]}>
-          <Popup>Arrivée</Popup>
-        </Marker>
-
-        <Polyline
-          positions={route.geometry.coordinates.map(([lng, lat]) => [lat, lng])}
-          pathOptions={{ color, weight: 7 }}
-        />
-      </MapContainer>
-
-      <div className="nav-panel">
-        {geoError && (
-          <p className="home-error">{geoError} Le trajet reste affiché, sans suivi en direct.</p>
-        )}
-        <div className="nav-distance">
-          Distance restante : {(remainingMeters / 1000).toFixed(2)} km
-        </div>
-        <button type="button" className="simulate-toggle" onClick={toggleSimulation}>
-          {simulating ? "⏸ Arrêter la simulation" : "▶ Simuler le déplacement (test)"}
-        </button>
-        <button type="button" className="stop-navigation" onClick={handleExit}>
-          Arrêter la navigation
-        </button>
-      </div>
+      </section>
     </div>
   );
 }
