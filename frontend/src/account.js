@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  changePassword as changePasswordRemote,
+  deleteAccount as deleteAccountRemote,
   deletePlaceRemote,
   fetchProfile,
   logout as logoutRemote,
@@ -14,7 +16,8 @@ const SESSION_KEY = "saferoute_session";
 const GUEST_PLACES_KEY = "saferoute_guest_places";
 
 export const PLACE_KINDS = {
-  home: { label: "Domicile" },
+  home: { label: "Domicile", title: "Mon domicile", placeholder: "Adresse de ton domicile" },
+  work: { label: "Travail / École", title: "Travail ou école", placeholder: "Adresse du travail ou de l'école" },
   car: { label: "Ma voiture" },
 };
 
@@ -142,7 +145,33 @@ export function useAccount() {
     [setSession]
   );
 
-  return { session, signIn, continueAsGuest, signOut, setPlace, removePlace };
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    const current = sessionRef.current;
+    if (current?.mode !== "user") return;
+    await changePasswordRemote(current.token, { currentPassword, newPassword });
+  }, []);
+
+  /** Suppression définitive du compte et de ses données sur le serveur. */
+  const deleteAccount = useCallback(
+    async (password) => {
+      const current = sessionRef.current;
+      if (current?.mode !== "user") return;
+      await deleteAccountRemote(current.token, password);
+      setSession(null);
+    },
+    [setSession]
+  );
+
+  return {
+    session,
+    signIn,
+    continueAsGuest,
+    signOut,
+    setPlace,
+    removePlace,
+    changePassword,
+    deleteAccount,
+  };
 }
 
 /** « il y a 5 min », « il y a 2 h », « hier »… pour l'heure où l'on s'est garé. */

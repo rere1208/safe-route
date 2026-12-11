@@ -8,8 +8,12 @@ import { formatArrival, formatDistance, formatMinutes } from "../format";
 import { DEFAULT_SETTINGS } from "../settings";
 import { fetchRoutes } from "../api";
 import { distanceToRouteMeters, geolocationErrorMessage, haversineMeters } from "../geo";
+import { useLiveShare } from "../liveShare";
+import SosSheet from "./SosSheet";
 import {
   IconAlert,
+  IconCheck,
+  IconShare,
   IconLocate,
   IconPause,
   IconPlay,
@@ -114,7 +118,7 @@ function FollowUser({ position, following, onUserMove }) {
   return null;
 }
 
-export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETTINGS }) {
+export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETTINGS, userName = null }) {
   const { end } = trip;
   // L'itinéraire peut être remplacé en cours de route (recalcul).
   const [route, setRoute] = useState(trip.route);
@@ -310,6 +314,34 @@ export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETT
   const progress = route.distance > 0 ? Math.min(1, traveledMeters / route.distance) : 0;
   const routeLatLngs = useMemo(() => toLatLngs(route), [route]);
 
+  const [sosOpen, setSosOpen] = useState(false);
+  const [shareNotice, setShareNotice] = useState("");
+  const destination = useMemo(
+    () => ({ label: end.label || "Destination", lat: end.lat, lng: end.lng }),
+    [end]
+  );
+  const live = useLiveShare({
+    route,
+    destination,
+    position,
+    remainingSeconds,
+    arrived: hasArrived,
+    name: userName,
+  });
+
+  async function handleShare() {
+    const outcome = await live.start();
+    if (outcome === "copied") setShareNotice("Lien de suivi copié : colle-le dans un message.");
+    else if (outcome === "shared") setShareNotice("Lien envoyé : ton proche suit ton trajet.");
+    else setShareNotice("");
+  }
+
+  useEffect(() => {
+    if (!shareNotice) return undefined;
+    const timer = setTimeout(() => setShareNotice(""), 4000);
+    return () => clearTimeout(timer);
+  }, [shareNotice]);
+
   return (
     <div className="screen">
       <div className="map-wrap">
@@ -373,6 +405,15 @@ export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETT
           )}
         </div>
 
+        <button
+          type="button"
+          className="floating sos-floating"
+          onClick={() => setSosOpen(true)}
+          aria-label="SOS : appeler les secours"
+        >
+          SOS
+        </button>
+
         {!following && (
           <button
             type="button"
@@ -410,6 +451,35 @@ export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETT
         >
           <div style={{ width: `${progress * 100}%` }} />
         </div>
+        {live.available && (
+          <button
+            type="button"
+            className={`share-bar ${live.share ? "live" : ""}`}
+            onClick={handleShare}
+            disabled={live.starting}
+          >
+            {live.starting ? (
+              <IconSpinner size={18} />
+            ) : live.share ? (
+              <span className="live-dot" aria-hidden="true" />
+            ) : (
+              <IconShare size={18} />
+            )}
+            <span>
+              {live.share
+                ? hasArrived
+                  ? "Ton proche sait que tu es arrivé"
+                  : "Trajet partagé en direct · renvoyer le lien"
+                : "Partager mon trajet avec un proche"}
+            </span>
+            {live.share && hasArrived && <IconCheck size={18} />}
+          </button>
+        )}
+        {(live.error || shareNotice) && (
+          <p className={`share-notice ${live.error ? "error" : ""}`} role="status">
+            {live.error || shareNotice}
+          </p>
+        )}
         <div className="nav-actions">
           <button type="button" className="btn btn-secondary" onClick={toggleSimulation}>
             {simulating ? <IconPause size={18} /> : <IconPlay size={18} />}
@@ -424,6 +494,8 @@ export default function NavigationScreen({ trip, onExit, settings = DEFAULT_SETT
           </button>
         </div>
       </section>
+
+      {sosOpen && <SosSheet position={position} onClose={() => setSosOpen(false)} />}
     </div>
   );
 }

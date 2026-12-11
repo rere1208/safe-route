@@ -113,3 +113,94 @@ def test_places_are_private_to_each_user():
     bob = register(email="bob@exemple.fr", name="Bob").json()["token"]
     client.put("/me/places/home", json={"label": "Chez Alice", "lat": 1, "lng": 1}, headers=auth(alice))
     assert client.get("/me", headers=auth(bob)).json()["places"] == {}
+
+
+# ---------- Mot de passe oublié, changement, suppression ----------
+
+
+def reset_code(capsys):
+    out = capsys.readouterr().out
+    return out.strip().rsplit(" ", 1)[-1]
+
+
+def test_forgot_and_reset_password(capsys):
+    old_token = register().json()["token"]
+    capsys.readouterr()
+
+    res = client.post("/auth/forgot", json={"email": "alice@exemple.fr"})
+    assert res.status_code == 202
+    code = reset_code(capsys)
+    assert len(code) == 6 and code.isdigit()
+
+    bad = client.post(
+        "/auth/reset", json={"email": "alice@exemple.fr", "code": "000000", "new_password": "nouveau-mdp"}
+    )
+    if code != "000000":
+        assert bad.status_code == 400
+
+    ok = client.post(
+        "/auth/reset", json={"email": "alice@exemple.fr", "code": code, "new_password": "nouveau-mdp"}
+    )
+    assert ok.status_code == 200
+    assert ok.json()["token"]
+    # Anciennes connexions fermées, nouveau mot de passe actif, code à usage unique.
+    assert client.get("/me", headers=auth(old_token)).status_code == 401
+    login = client.post("/auth/login", json={"email": "alice@exemple.fr", "password": "nouveau-mdp"})
+    assert login.status_code == 200
+    again = client.post(
+        "/auth/reset", json={"email": "alice@exemple.fr", "code": code, "new_password": "encore-autre"}
+    )
+    assert again.status_code == 400
+
+
+def test_forgot_does_not_reveal_unknown_email(capsys):
+    res = client.post("/auth/forgot", json={"email": "personne@exemple.fr"})
+    assert res.status_code == 202
+    assert "personne@exemple.fr" not in capsys.readouterr().out
+
+
+def test_reset_blocked_after_too_many_attempts(capsys):
+    register()
+    capsys.readouterr()
+    client.post("/auth/forgot", json={"email": "alice@exemple.fr"})
+    code = reset_code(capsys)
+    wrong = "111111" if code != "111111" else "222222"
+    for _ in range(accounts.RESET_MAX_ATTEMPTS):
+        client.post("/auth/reset", json={"email": "alice@exemple.fr", "code": wrong, "new_password": "nouveau-mdp"})
+    res = client.post("/auth/reset", json={"email": "alice@exemple.fr", "code": code, "new_password": "nouveau-mdp"})
+    assert res.status_code == 400
+
+
+def test_change_password_keeps_this_device_only():
+    token = register().json()["token"]
+    other = client.post("/auth/login", json={"email": "alice@exemple.fr", "password": "motdepasse1"}).json()["token"]
+
+    wrong = client.post(
+        "/me/password", json={"current_password": "faux", "new_password": "nouveau-mdp"}, headers=auth(token)
+    )
+    assert wrong.status_code == 403
+
+    res = client.post(
+        "/me/password",
+        json={"current_password": "motdepasse1", "new_password": "nouveau-mdp"},
+        headers=auth(token),
+    )
+    assert res.status_code == 204
+    assert client.get("/me", headers=auth(token)).status_code == 200
+    assert client.get("/me", headers=auth(other)).status_code == 401
+
+
+def test_delete_account_removes_everything():
+    token = register().json()["token"]
+    client.put("/me/places/work", json={"label": "Campus", "lat": 50.6, "lng": 3.0}, headers=auth(token))
+
+    wrong = client.request("DELETE", "/me", json={"password": "faux"}, headers=auth(token))
+    assert wrong.status_code == 403
+
+    res = client.request("DELETE", "/me", json={"password": "motdepasse1"}, headers=auth(token))
+    assert res.status_code == 204
+    assert client.get("/me", headers=auth(token)).status_code == 401
+    with accounts.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM places").fetchone()[0] == 0
+    # L'adresse est de nouveau libre.
+    assert register().status_code == 201

@@ -21,6 +21,7 @@ import {
   IconSettings,
   IconShield,
   IconSpinner,
+  IconStar,
   IconSwap,
   IconTrash,
 } from "./Icons";
@@ -56,10 +57,11 @@ export default function HomeScreen({
   const [history, setHistory] = useState(loadHistory);
   // Raccourci en cours : "home" | "car" | "park" (géolocalisation + calcul).
   const [busy, setBusy] = useState(null);
-  const [editingHome, setEditingHome] = useState(false);
+  const [editing, setEditing] = useState(null); // "home" | "work" | null
   const [toast, setToast] = useState(null);
 
   const home = places.home ?? null;
+  const work = places.work ?? null;
   const car = places.car ?? null;
 
   useEffect(() => {
@@ -86,7 +88,7 @@ export default function HomeScreen({
         throw new Error("Le départ et la destination sont au même endroit.");
       }
 
-      const { routes, safety_available: safetyAvailable = true } = await fetchRoutes(
+      const { routes, safety_available: safetyAvailable = true, night = false } = await fetchRoutes(
         { lat: start.lat, lng: start.lng },
         { lat: end.lat, lng: end.lng }
       );
@@ -95,7 +97,7 @@ export default function HomeScreen({
       }
 
       setHistory(addToHistory(start, end));
-      onComputed({ start, end, routes, safetyAvailable });
+      onComputed({ start, end, routes, safetyAvailable, night });
     } catch (err) {
       setError(err.message || "Une erreur est survenue, réessaie.");
     } finally {
@@ -278,7 +280,7 @@ export default function HomeScreen({
               <button
                 type="button"
                 className="place-main"
-                onClick={() => (home ? goTo("home", home) : setEditingHome(true))}
+                onClick={() => (home ? goTo("home", home) : setEditing("home"))}
                 disabled={Boolean(busy) || loading}
               >
                 <span className="place-badge place-home">
@@ -289,14 +291,36 @@ export default function HomeScreen({
               </button>
               {home && (
                 <div className="place-actions">
-                  <button type="button" onClick={() => setEditingHome(true)} disabled={Boolean(busy)}>
+                  <button type="button" onClick={() => setEditing("home")} disabled={Boolean(busy)}>
                     <IconEdit size={16} /> Modifier
                   </button>
                 </div>
               )}
             </div>
 
-            <div className={`place-tile ${car ? "has-car" : ""}`}>
+            <div className="place-tile">
+              <button
+                type="button"
+                className="place-main"
+                onClick={() => (work ? goTo("work", work) : setEditing("work"))}
+                disabled={Boolean(busy) || loading}
+              >
+                <span className="place-badge place-work">
+                  {busy === "work" ? <IconSpinner size={22} /> : <IconStar size={24} />}
+                </span>
+                <strong>Travail / École</strong>
+                <small>{work ? shortLabel(work.label) : "Ajoute une adresse"}</small>
+              </button>
+              {work && (
+                <div className="place-actions">
+                  <button type="button" onClick={() => setEditing("work")} disabled={Boolean(busy)}>
+                    <IconEdit size={16} /> Modifier
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className={`place-tile wide ${car ? "has-car" : ""}`}>
               <button
                 type="button"
                 className="place-main"
@@ -383,13 +407,13 @@ export default function HomeScreen({
         </div>
       )}
 
-      {editingHome && (
+      {editing && (
         <PlaceSheet
-          title="Mon domicile"
-          current={home}
-          onSave={(place) => onSavePlace("home", place)}
-          onRemove={() => onRemovePlace("home")}
-          onClose={() => setEditingHome(false)}
+          kind={editing}
+          current={places[editing] ?? null}
+          onSave={(place) => onSavePlace(editing, place)}
+          onRemove={() => onRemovePlace(editing)}
+          onClose={() => setEditing(null)}
         />
       )}
     </div>

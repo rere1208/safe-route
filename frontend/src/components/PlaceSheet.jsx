@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
 import { geocodeAddress } from "../api";
 import AddressInput from "./AddressInput";
-import { IconAlert, IconClose, IconHome, IconSpinner, IconTrash } from "./Icons";
+import { PLACE_KINDS } from "../account";
+import { IconAlert, IconClose, IconHome, IconSpinner, IconStar, IconTrash } from "./Icons";
 
-/** Fenêtre (feuille du bas) pour enregistrer ou supprimer l'adresse du domicile. */
-export default function PlaceSheet({ title, current, onSave, onRemove, onClose }) {
+const KIND_ICONS = { home: IconHome, work: IconStar };
+
+/** Fenêtre (feuille du bas) pour enregistrer ou supprimer un lieu (domicile, travail). */
+export default function PlaceSheet({ kind = "home", current, onSave, onRemove, onClose }) {
+  const { title, placeholder } = PLACE_KINDS[kind];
+  const Icon = KIND_ICONS[kind] ?? IconHome;
   const [text, setText] = useState(current?.label ?? "");
   const [selected, setSelected] = useState(current ?? null);
   const [busy, setBusy] = useState(false);
@@ -63,8 +68,8 @@ export default function PlaceSheet({ title, current, onSave, onRemove, onClose }
       >
         <span className="sheet-handle" aria-hidden="true" />
         <div className="modal-head">
-          <span className="place-badge place-home">
-            <IconHome size={22} />
+          <span className={`place-badge place-${kind}`}>
+            <Icon size={22} />
           </span>
           <h2 id="place-sheet-title">{title}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer">
@@ -73,7 +78,7 @@ export default function PlaceSheet({ title, current, onSave, onRemove, onClose }
         </div>
 
         <AddressInput
-          placeholder="Adresse de ton domicile"
+          placeholder={placeholder}
           value={text}
           selectedLabel={selected?.label}
           onChange={setText}

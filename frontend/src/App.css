@@ -1932,7 +1932,8 @@ li + li > .recent-item {
 .modal-layer {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  /* Au-dessus des couches de la carte Leaflet (jusqu'à 1000). */
+  z-index: 2000;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -2230,4 +2231,467 @@ li + li > .recent-item {
   margin-top: 8px;
   box-shadow: none;
   border: 1px solid var(--border);
+}
+
+/* =====================================================================
+   Explications du score : carte et pastilles
+   ===================================================================== */
+
+.marker-police {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 2.5px solid #fff;
+  border-radius: 50%;
+  background: #1d4ed8;
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+  animation: check-pop 400ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+.lamp-dot {
+  filter: drop-shadow(0 0 4px rgba(255, 194, 26, 0.9));
+}
+
+.safety-toggle-wrap {
+  top: calc(16px + var(--safe-top));
+  right: calc(16px + var(--safe-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.safety-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  transition: background 150ms, color 150ms;
+}
+
+.safety-toggle.on {
+  background: #ffc21a;
+  color: #3a2a00;
+}
+
+.map-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: var(--overlay);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-sm);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  animation: pop-in 180ms ease-out;
+}
+
+.map-legend span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.map-legend i {
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.lg-lamp {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffc21a;
+  box-shadow: 0 0 5px #ffc21a;
+}
+
+.lg-police {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #1d4ed8;
+}
+
+.lg-unlit {
+  width: 16px;
+  border-top: 3px dotted #1c2430;
+}
+
+.lg-dark {
+  width: 16px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(124, 77, 255, 0.45);
+}
+
+.night-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #1f2a44;
+  color: #e3e9ff;
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.insights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.insight {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.insight.good {
+  background: rgba(31, 157, 85, 0.12);
+  color: var(--safe);
+}
+
+.insight.bad {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+/* =====================================================================
+   SOS et partage de trajet
+   ===================================================================== */
+
+.sos-floating {
+  right: calc(14px + var(--safe-right));
+  bottom: 26px;
+  width: 58px;
+  height: 58px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #e5242b;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  box-shadow: 0 6px 18px rgba(229, 36, 43, 0.45);
+  cursor: pointer;
+  animation: sos-pulse 2.4s ease-in-out infinite;
+}
+
+.sos-floating:active {
+  transform: scale(0.94);
+}
+
+@keyframes sos-pulse {
+  0%,
+  100% {
+    box-shadow: 0 6px 18px rgba(229, 36, 43, 0.45), 0 0 0 0 rgba(229, 36, 43, 0.4);
+  }
+  50% {
+    box-shadow: 0 6px 18px rgba(229, 36, 43, 0.45), 0 0 0 12px rgba(229, 36, 43, 0);
+  }
+}
+
+.recenter-floating {
+  bottom: 98px;
+}
+
+.sos-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: #e5242b;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.sos-action {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 12px 16px;
+  border-radius: var(--radius-lg);
+  color: #fff;
+  text-decoration: none;
+  transition: transform 120ms ease, filter 150ms;
+}
+
+.sos-action:active {
+  transform: scale(0.98);
+}
+
+.sos-action span {
+  display: flex;
+  flex-direction: column;
+}
+
+.sos-action strong {
+  font-size: 17px;
+}
+
+.sos-action small {
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.sos-police {
+  background: #1d4ed8;
+}
+
+.sos-urgence {
+  background: #e5242b;
+}
+
+.sos-sms {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.share-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border: 1.5px dashed var(--primary);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.share-bar span:not(.live-dot) {
+  flex: 1;
+}
+
+.share-bar.live {
+  border-style: solid;
+  border-color: transparent;
+  background: rgba(31, 157, 85, 0.12);
+  color: var(--safe);
+}
+
+.live-dot {
+  flex-shrink: 0;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--safe);
+  animation: live-blink 1.6s ease-in-out infinite;
+}
+
+@keyframes live-blink {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(31, 157, 85, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(31, 157, 85, 0);
+  }
+}
+
+.share-notice {
+  margin: -4px 0 10px;
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.share-notice.error {
+  color: var(--error-text);
+}
+
+/* Page de suivi pour le proche */
+.track-loading {
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+  background: var(--brand-gradient);
+  color: #fff;
+}
+
+.track-loading p {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.track-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.track-head img {
+  width: 40px;
+  height: auto;
+}
+
+.track-head small {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.track-head h1 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.track-dest {
+  margin: 6px 0 14px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.track-updated {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.track-updated.stale {
+  color: var(--warn-text);
+}
+
+.track-arrived {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  background: rgba(31, 157, 85, 0.12);
+  color: var(--safe);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.track-arrived span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--safe);
+  color: #fff;
+  animation: check-pop 600ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+/* Compte : mot de passe oublié, suppression */
+.auth-forgot {
+  align-self: flex-end;
+  margin-top: -2px;
+  padding: 2px 4px;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.auth-recovery-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.auth-recovery-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.alert-success {
+  background: rgba(31, 157, 85, 0.12);
+  color: var(--safe);
+}
+
+.badge-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+.row-danger strong {
+  color: var(--danger);
+}
+
+.modal-text {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.place-work {
+  background: linear-gradient(135deg, #7c4dff, #3f6ae0);
+}
+
+/* Voiture : tuile sur toute la largeur, icône et texte côte à côte */
+.place-tile.wide {
+  grid-column: 1 / -1;
+}
+
+.place-tile.wide .place-main {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 14px;
+  row-gap: 2px;
+  align-items: center;
+}
+
+.place-tile.wide .place-badge {
+  grid-row: 1 / span 2;
+}
+
+.place-tile.wide .place-main strong {
+  margin-top: 0;
 }

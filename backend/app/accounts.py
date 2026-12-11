@@ -8,13 +8,16 @@ la connexion renvoie un jeton aléatoire, à envoyer ensuite dans l'en-tête
 
 import hashlib
 import hmac
+import logging
 import os
 import re
 import secrets
 import sqlite3
 import threading
+import smtplib
 import time
 from contextlib import contextmanager
+from email.message import EmailMessage
 from pathlib import Path
 from typing import Literal
 
@@ -26,7 +29,12 @@ PBKDF2_ITERATIONS = 200_000
 TOKEN_TTL_S = 30 * 24 * 3600  # une connexion reste valable 30 jours
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
-PlaceKind = Literal["home", "car"]
+RESET_CODE_TTL_S = 15 * 60
+RESET_MAX_ATTEMPTS = 5
+
+PlaceKind = Literal["home", "work", "car"]
+
+log = logging.getLogger("saferoute.accounts")
 
 router = APIRouter()
 _lock = threading.Lock()
@@ -65,6 +73,12 @@ def _init(conn: sqlite3.Connection) -> None:
             token_hash TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             expires_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS password_resets (
+            user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            code_hash TEXT NOT NULL,
+            expires_at REAL NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS places (
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -117,6 +131,13 @@ def _new_session(conn: sqlite3.Connection, user_id: int) -> str:
 
 # --- Schémas ----------------------------------------------------------------
 
+def _normalize_email(value: str) -> str:
+    value = value.strip().lower()
+    if not EMAIL_RE.match(value):
+        raise ValueError("Adresse e-mail invalide.")
+    return value
+
+
 class Credentials(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(min_length=1, max_length=128)
@@ -124,10 +145,7 @@ class Credentials(BaseModel):
     @field_validator("email")
     @classmethod
     def normalize_email(cls, value: str) -> str:
-        value = value.strip().lower()
-        if not EMAIL_RE.match(value):
-            raise ValueError("Adresse e-mail invalide.")
-        return value
+        return _normalize_email(value)
 
 
 class Registration(Credentials):
@@ -141,6 +159,29 @@ class Registration(Credentials):
         if not value:
             raise ValueError("Indique ton prénom.")
         return value
+
+
+class ForgotRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return _normalize_email(value)
+
+
+class ResetRequest(ForgotRequest):
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class AccountDeletion(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
 
 
 class PlaceIn(BaseModel):
@@ -217,6 +258,84 @@ def login(body: Credentials):
         return {"token": token, **_profile(conn, user)}
 
 
+def _send_reset_email(email: str, code: str) -> bool:
+    """Envoie le code par e-mail si un serveur SMTP est configuré
+    (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM)."""
+    host = os.environ.get("SMTP_HOST")
+    if not host:
+        return False
+    msg = EmailMessage()
+    msg["Subject"] = "SafeRoute : ton code de réinitialisation"
+    msg["From"] = os.environ.get("SMTP_FROM", os.environ.get("SMTP_USER", "saferoute@localhost"))
+    msg["To"] = email
+    msg.set_content(
+        f"Bonjour,\n\nTon code pour choisir un nouveau mot de passe SafeRoute : {code}\n"
+        "Il est valable 15 minutes.\n\nSi tu n'as rien demandé, ignore ce message."
+    )
+    try:
+        with smtplib.SMTP(host, int(os.environ.get("SMTP_PORT", "587")), timeout=10) as smtp:
+            smtp.starttls()
+            if os.environ.get("SMTP_USER"):
+                smtp.login(os.environ["SMTP_USER"], os.environ.get("SMTP_PASSWORD", ""))
+            smtp.send_message(msg)
+        return True
+    except (OSError, smtplib.SMTPException) as exc:
+        log.error("Envoi de l'e-mail de réinitialisation impossible : %s", exc)
+        return False
+
+
+@router.post("/auth/forgot", status_code=202)
+def forgot_password(body: ForgotRequest):
+    """Envoie un code à 6 chiffres. Réponse identique que le compte existe ou
+    non, pour ne pas révéler quelles adresses sont inscrites."""
+    with connect() as conn:
+        row = conn.execute("SELECT id FROM users WHERE email = ?", (body.email,)).fetchone()
+        if row is not None:
+            code = f"{secrets.randbelow(1_000_000):06d}"
+            conn.execute(
+                """INSERT INTO password_resets (user_id, code_hash, expires_at, attempts)
+                   VALUES (?, ?, ?, 0)
+                   ON CONFLICT (user_id) DO UPDATE SET code_hash = excluded.code_hash,
+                     expires_at = excluded.expires_at, attempts = 0""",
+                (row["id"], _token_hash(code), time.time() + RESET_CODE_TTL_S),
+            )
+            if not _send_reset_email(body.email, code):
+                # Sans serveur d'e-mail (développement) : le code est dans la console du backend.
+                log.warning("Code de réinitialisation pour %s : %s", body.email, code)
+                print(f"[SafeRoute] Code de réinitialisation pour {body.email} : {code}", flush=True)
+    return {"detail": "Si un compte existe avec cette adresse, un code vient d'être envoyé."}
+
+
+@router.post("/auth/reset")
+def reset_password(body: ResetRequest):
+    invalid = HTTPException(status_code=400, detail="Code invalide ou expiré.")
+    with connect() as conn:
+        row = conn.execute(
+            """SELECT users.id, users.email, users.name, r.code_hash, r.expires_at, r.attempts
+               FROM users JOIN password_resets r ON r.user_id = users.id
+               WHERE users.email = ?""",
+            (body.email,),
+        ).fetchone()
+        if row is None or row["expires_at"] < time.time() or row["attempts"] >= RESET_MAX_ATTEMPTS:
+            raise invalid
+        if not hmac.compare_digest(row["code_hash"], _token_hash(body.code)):
+            conn.execute(
+                "UPDATE password_resets SET attempts = attempts + 1 WHERE user_id = ?", (row["id"],)
+            )
+            conn.commit()
+            raise invalid
+        conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (hash_password(body.new_password), row["id"]),
+        )
+        conn.execute("DELETE FROM password_resets WHERE user_id = ?", (row["id"],))
+        # Nouveau mot de passe : toutes les anciennes connexions sont fermées.
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
+        user = {"id": row["id"], "email": row["email"], "name": row["name"]}
+        token = _new_session(conn, user["id"])
+        return {"token": token, **_profile(conn, user)}
+
+
 @router.post("/auth/logout", status_code=204)
 def logout(authorization: str | None = Header(default=None)):
     token = _bearer_token(authorization)
@@ -228,6 +347,39 @@ def logout(authorization: str | None = Header(default=None)):
 def me(user: dict = Depends(current_user)):
     with connect() as conn:
         return _profile(conn, user)
+
+
+@router.post("/me/password", status_code=204)
+def change_password(
+    body: PasswordChange,
+    user: dict = Depends(current_user),
+    authorization: str | None = Header(default=None),
+):
+    with connect() as conn:
+        stored = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if not verify_password(body.current_password, stored["password_hash"]):
+            raise HTTPException(status_code=403, detail="Mot de passe actuel incorrect.")
+        conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (hash_password(body.new_password), user["id"]),
+        )
+        # Les autres appareils sont déconnectés ; celui-ci reste connecté.
+        conn.execute(
+            "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+            (user["id"], _token_hash(_bearer_token(authorization))),
+        )
+
+
+@router.delete("/me", status_code=204)
+def delete_account(body: AccountDeletion, user: dict = Depends(current_user)):
+    """Supprime le compte et toutes ses données (droit à l'effacement, RGPD)."""
+    with connect() as conn:
+        stored = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if not verify_password(body.password, stored["password_hash"]):
+            raise HTTPException(status_code=403, detail="Mot de passe incorrect.")
+        for table in ("places", "sessions", "password_resets"):
+            conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user["id"],))
+        conn.execute("DELETE FROM users WHERE id = ?", (user["id"],))
 
 
 @router.put("/me/places/{kind}")

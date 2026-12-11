@@ -7,7 +7,17 @@ import { routeStyle, toLatLngs } from "../routeStyles";
 import { formatArrival, formatDistance, formatMinutes } from "../format";
 import { shortLabel } from "../history";
 import ScoreRing from "./ScoreRing";
-import { IconAlert, IconArrowRight, IconBack, IconNavigate, IconRuler } from "./Icons";
+import SafetyLayer from "./SafetyLayer";
+import SafetyInsights from "./SafetyInsights";
+import {
+  IconAlert,
+  IconArrowRight,
+  IconBack,
+  IconBulb,
+  IconMoon,
+  IconNavigate,
+  IconRuler,
+} from "./Icons";
 
 /** Cadre la carte pour montrer tous les trajets en entier. */
 function FitRoutes({ routes }) {
@@ -22,8 +32,9 @@ function FitRoutes({ routes }) {
 }
 
 export default function ResultScreen({ trip, onBack, onStart }) {
-  const { start, end, routes, safetyAvailable = true } = trip;
+  const { start, end, routes, safetyAvailable = true, night = false } = trip;
   const [selectedType, setSelectedType] = useState(routes[0]?.type);
+  const [showSafety, setShowSafety] = useState(true);
   const selectedRoute = routes.find((r) => r.type === selectedType) ?? routes[0];
   const center = useMemo(() => [start.lat, start.lng], [start]);
 
@@ -65,6 +76,8 @@ export default function ResultScreen({ trip, onBack, onStart }) {
             );
           })}
 
+          {showSafety && <SafetyLayer safety={selectedRoute?.safety} />}
+
           <Marker position={[start.lat, start.lng]} icon={startIcon} title="Départ" />
           <Marker position={[end.lat, end.lng]} icon={endIcon} title="Arrivée" />
         </MapContainer>
@@ -72,12 +85,48 @@ export default function ResultScreen({ trip, onBack, onStart }) {
         <button type="button" className="icon-btn floating back-floating" onClick={onBack} aria-label="Retour">
           <IconBack />
         </button>
+
+        {selectedRoute?.safety && (
+          <div className="floating safety-toggle-wrap">
+            <button
+              type="button"
+              className={`safety-toggle ${showSafety ? "on" : ""}`}
+              onClick={() => setShowSafety((v) => !v)}
+              aria-pressed={showSafety}
+            >
+              <IconBulb size={16} /> Sûreté
+            </button>
+            {showSafety && (
+              <div className="map-legend" aria-label="Légende">
+                <span>
+                  <i className="lg-lamp" /> Lampadaire
+                </span>
+                <span>
+                  <i className="lg-police" /> Police
+                </span>
+                <span>
+                  <i className="lg-unlit" /> Non éclairé
+                </span>
+                <span>
+                  <i className="lg-dark" /> Parc sombre
+                </span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <section className="sheet" aria-label="Trajets proposés">
         <div className="sheet-handle" />
         <div className="sheet-head">
-          <h2>Choisis ton trajet</h2>
+          <h2>
+            Choisis ton trajet
+            {night && (
+              <span className="night-badge" title="De nuit, l'éclairage compte davantage et les parcs sombres sont évités">
+                <IconMoon size={13} /> Mode nuit
+              </span>
+            )}
+          </h2>
           <p className="trip-summary">
             <span>{shortLabel(start.label)}</span>
             <IconArrowRight size={14} />
@@ -122,6 +171,7 @@ export default function ResultScreen({ trip, onBack, onStart }) {
                     <IconRuler size={14} />
                     {formatDistance(r.distance)} · arrivée {formatArrival(r.duration)}
                   </div>
+                  <SafetyInsights safety={r.safety} night={night} />
                 </div>
                 <ScoreRing score={r.score} />
               </button>

@@ -40,6 +40,8 @@ def reset_state(monkeypatch):
     for cache in (main._geocode_cache, main._reverse_cache, main._route_cache, safety._poi_cache):
         cache.clear()
     monkeypatch.setattr(main._nominatim_limiter, "wait", lambda: None)
+    # Sans le fichier de données de Lille : ces tests vérifient le recours à Overpass.
+    monkeypatch.setattr(safety, "load_snapshot", lambda: None)
 
 
 def fake_upstream(handlers):
@@ -250,3 +252,18 @@ def test_ttl_cache_expires_and_evicts(monkeypatch):
     assert cache.get("b") == 2
     now[0] += 11
     assert cache.get("b") is None  # expiré
+
+
+def test_route_falls_back_to_demo_osrm_with_walking_duration(monkeypatch):
+    def osrm(_method, url, _kwargs):
+        if url.startswith(main.OSRM_FOOT_URL):
+            return UpstreamError("OSRM", "HTTP 503")
+        # Le serveur de démonstration calcule en voiture : 650 m en 60 s.
+        return {"code": "Ok", "routes": [osrm_route(LINE_A, 650, 60), osrm_route(LINE_B, 700, 70)]}
+
+    fake = install(monkeypatch, {"OSRM": osrm, "Overpass": lambda *_: lamps_along(LINE_A)})
+    data = client.post("/route", json=ROUTE_BODY).json()
+    urls = [url for service, url, _ in fake.calls if service == "OSRM"]
+    assert urls[0].startswith(main.OSRM_FOOT_URL) and urls[1].startswith(main.OSRM_DEMO_URL)
+    durations = {round(r["distance"]): r["duration"] for r in data["routes"]}
+    assert durations[650] == 650 / main.WALKING_SPEED_MPS
