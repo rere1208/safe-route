@@ -1,0 +1,23 @@
+# Déploiement sur Render (https://render.com) : New + → Blueprint → ce dépôt.
+# Voir DEPLOIEMENT.md pour les détails et les limites de l'offre gratuite.
+services:
+  - type: web
+    name: saferoute
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    envVars:
+      - key: SAFEROUTE_DB
+        value: /tmp/saferoute.db
+      # Pour envoyer les codes « mot de passe oublié » par e-mail (facultatif) :
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false

@@ -1,0 +1,12 @@
+**/node_modules
+**/venv
+**/__pycache__
+**/.pytest_cache
+frontend/dist
+frontend/android
+frontend/.env.local
+backend/data
+backend/tests
+.git
+.idea
+docs

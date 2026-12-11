@@ -1932,7 +1932,8 @@ li + li > .recent-item {
 .modal-layer {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  /* Au-dessus des couches de la carte Leaflet (jusqu'à 1000). */
+  z-index: 2000;
   display: flex;
   align-items: flex-end;
   justify-content: center;

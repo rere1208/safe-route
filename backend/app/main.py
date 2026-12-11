@@ -27,7 +27,13 @@ app.add_middleware(
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse"
-OSRM_URL = "https://router.project-osrm.org/route/v1/foot"
+# Serveur OSRM avec un vrai profil piéton (FOSSGIS / OpenStreetMap
+# Allemagne), puis le serveur de démonstration en secours : ce dernier ne
+# calcule qu'en voiture (sens interdits, détours), on recalcule alors au
+# moins la durée à vitesse de marche.
+OSRM_FOOT_URL = "https://routing.openstreetmap.de/routed-foot/route/v1/driving"
+OSRM_DEMO_URL = "https://router.project-osrm.org/route/v1/foot"
+WALKING_SPEED_MPS = 1.3  # ~4,7 km/h
 
 OSRM_TIMEOUT = (5, 12)
 # Temps maximal consacré à la recherche d'un itinéraire alternatif : au-delà,
@@ -126,23 +132,30 @@ def _osrm_request(coords):
     """coords: liste de (lat, lng), au moins 2 points (départ + arrivée,
     avec d'éventuels points de passage intermédiaires)."""
     coord_str = ";".join(f"{lng},{lat}" for lat, lng in coords)
-    url = f"{OSRM_URL}/{coord_str}"
-    payload = request_json(
-        "OSRM",
-        "GET",
-        url,
-        params={
-            "overview": "full",
-            "geometries": "geojson",
-            "alternatives": "true",
-            "steps": "true",
-        },
-        timeout=OSRM_TIMEOUT,
-    )
+    params = {
+        "overview": "full",
+        "geometries": "geojson",
+        "alternatives": "true",
+        "steps": "true",
+    }
+    try:
+        payload = request_json(
+            "OSRM", "GET", f"{OSRM_FOOT_URL}/{coord_str}", params=params, timeout=OSRM_TIMEOUT
+        )
+        walking_profile = True
+    except UpstreamError:
+        payload = request_json(
+            "OSRM", "GET", f"{OSRM_DEMO_URL}/{coord_str}", params=params, timeout=OSRM_TIMEOUT
+        )
+        walking_profile = False
     if payload.get("code") not in (None, "Ok"):
         # NoRoute, NoSegment… : pas d'itinéraire possible, ce n'est pas une panne.
         return []
-    return payload.get("routes", [])
+    routes = payload.get("routes", [])
+    if not walking_profile:
+        for r in routes:
+            r["duration"] = r["distance"] / WALKING_SPEED_MPS
+    return routes
 
 
 MANEUVER_FR = {
